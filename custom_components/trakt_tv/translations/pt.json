@@ -11,13 +11,14 @@
         },
         "step": {
             "pick_implementation": {
-                "title": "Escolhe o metodo de autenticação"
+                "title": "Escolhe o método de autenticação"
             },
             "user": {
                 "data": {
                     "client_id": "Client ID",
                     "client_secret": "Client secret"
-                }
+                },
+                "description": "As novas aplicações Trakt só têm um Client ID e iniciam sessão com PKCE – deixa o client secret vazio."
             }
         }
     },
