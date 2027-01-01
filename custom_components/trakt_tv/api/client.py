@@ -21,6 +21,9 @@ LOGGER = logging.getLogger(__name__)
 # Above this number of seconds, give up instead of waiting for the rate limit to end.
 MAX_RATE_LIMIT_WAIT = 30
 
+# Number of seconds added to the wait asked by Trakt, to not send requests too early.
+RATE_LIMIT_MARGIN = 2
+
 # Number of times a rate limited request is sent again before giving up.
 MAX_RETRIES = 10
 
@@ -115,68 +118,58 @@ class TraktClient:
         return items
 
     async def request_with_headers(
-        self, method: str, url: str, retries: int = MAX_RETRIES
+        self, method: str, url: str
     ) -> tuple[Any, Mapping[str, str]]:
         """Make a request and return its deserialized body with the response headers."""
-        self._raise_if_rate_limited(url)
-        access_token = await self.async_get_access_token()
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {access_token}",
-            "trakt-api-version": "2",
-            "trakt-api-key": self.client_id,
-        }
+        for _ in range(MAX_RETRIES + 1):
+            await self._wait_for_rate_limit(url)
+            access_token = await self.async_get_access_token()
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {access_token}",
+                "trakt-api-version": "2",
+                "trakt-api-key": self.client_id,
+            }
 
-        response = await self.web_session.request(
-            method, f"{API_HOST}/{url}", headers=headers
-        )
-
-        async with response:
-            if response.ok:
-                return deserialize_json(await response.text()), response.headers
-
-            if response.status != 429:
-                content = await response.text()
-                raise TraktException(
-                    f"HTTP {response.status} API Error on {url}. Content: {content}"
-                )
-
-            await self._wait_for_rate_limit(response, method, url, retries)
-
-        return await self.request_with_headers(method, url, retries - 1)
-
-    def _raise_if_rate_limited(self, url: str) -> None:
-        """Avoid sending a request while Trakt is asking us to wait."""
-        wait_time = self.state.rate_limited_until - time()
-        if wait_time > 0:
-            raise TraktRateLimitException(
-                f"Request to {url} skipped because of the rate limit (429), "
-                f"next request allowed in {wait_time:.0f}s."
+            response = await self.web_session.request(
+                method, f"{API_HOST}/{url}", headers=headers
             )
 
-    async def _wait_for_rate_limit(
-        self, response: ClientResponse, method: str, url: str, retries: int
-    ) -> None:
-        """Wait as long as asked by Trakt, or raise if it is not worth waiting."""
+            async with response:
+                if response.ok:
+                    return deserialize_json(await response.text()), response.headers
+
+                if response.status != 429:
+                    content = await response.text()
+                    raise TraktException(
+                        f"HTTP {response.status} API Error on {url}. Content: {content}"
+                    )
+
+            self._register_rate_limit(response, url)
+
+        raise TraktRateLimitException(
+            f"Can't request {url} with {method} because of the rate limit (429). "
+            "Too many retries, if you find this error, please raise an issue at "
+            "https://github.com/dylandoamaral/trakt-integration/issues."
+        )
+
+    def _register_rate_limit(self, response: ClientResponse, url: str) -> None:
+        """Remember how long Trakt asks to wait, for every request of the account."""
         wait_time = int(response.headers.get("Retry-After", 60))
-
-        if wait_time > MAX_RATE_LIMIT_WAIT:
-            self.state.rate_limited_until = time() + wait_time
-            raise TraktRateLimitException(
-                f"Rate limit (429) reached on {url}. "
-                f"Requested wait time of {wait_time}s is too long for initialization."
-            )
-
-        content = await response.text()
-        error = (
-            f"Can't request {url} with {method} because it returns a "
-            f"{response.status} status code with content {content}."
+        LOGGER.warning(
+            "Rate limit (429) reached on %s, Trakt asks to wait %ss", url, wait_time
         )
-        if retries <= 0:
-            raise TraktException(
-                f"{error} Too many retries, if you find this error, please raise an "
-                "issue at https://github.com/dylandoamaral/trakt-integration/issues."
-            )
+        self.state.rate_limited_until = max(
+            self.state.rate_limited_until, time() + wait_time
+        )
 
-        LOGGER.warning("%s Retrying at most %s time(s).", error, retries)
-        await sleep(wait_time + 2)
+    async def _wait_for_rate_limit(self, url: str) -> None:
+        """Wait for the end of the rate limit, or raise if it is not worth waiting."""
+        # Another request can extend the rate limit during the wait
+        while (wait_time := self.state.rate_limited_until - time()) > 0:
+            if wait_time > MAX_RATE_LIMIT_WAIT:
+                raise TraktRateLimitException(
+                    f"Can't request {url} because of the rate limit (429), "
+                    f"next request allowed in {wait_time:.0f}s."
+                )
+            await sleep(wait_time + RATE_LIMIT_MARGIN)
