@@ -1,3 +1,5 @@
+import time
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -8,9 +10,20 @@ from custom_components.trakt_tv.schema import (
     collection_schema,
     configuration_schema,
     dictionary_to_schema,
+    domain_schema,
 )
 
 from .fake_trakt import build_configuration
+
+
+@pytest.fixture
+def summer_time(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Use a local timezone whose abbreviation is not a TZ identifier."""
+    with monkeypatch.context() as patch:
+        patch.setenv("TZ", "CEST-2")
+        time.tzset()
+        yield
+    time.tzset()
 
 
 def test_dictionary_to_schema() -> None:
@@ -37,6 +50,13 @@ def test_default_options() -> None:
             "sort_order": "asc",
         }
     }
+
+
+@pytest.mark.usefixtures("summer_time")
+def test_default_timezone_is_utc_whatever_the_local_timezone() -> None:
+    schema = dictionary_to_schema(domain_schema())
+
+    assert schema({DOMAIN: {}})[DOMAIN]["timezone"] == "UTC"
 
 
 def test_upcoming_rejects_the_kinds_of_other_sources() -> None:
