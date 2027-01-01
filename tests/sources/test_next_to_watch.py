@@ -124,6 +124,52 @@ async def test_kinds_depend_on_the_air_date(
     assert {kind: len(shows) for kind, shows in medias.items()} == expected
 
 
+async def test_sensors_share_the_requests() -> None:
+    trakt = build_trakt(6)
+    sensors: dict[str, Any] = {
+        "next_to_watch": {"all": {}, "only_aired": {}, "only_upcoming": {}}
+    }
+
+    await fetch_next_to_watch(build_client(trakt), build_configuration(sensors))
+
+    assert trakt.paths.count("sync/watched/shows") == 1
+    assert len(trakt.urls) == len(set(trakt.urls))
+
+
+async def test_each_sensor_keeps_its_own_filters() -> None:
+    trakt = build_trakt(4, first_aired="2100-01-01T00:00:00.000Z")
+    # Up-to-date with the show 4, whose next episode is not aired yet
+    trakt.answers["shows/4/progress/watched"]["completed"] = 2
+    sensors: dict[str, Any] = {
+        "next_to_watch": {
+            "all": {"exclude": ["slug-1", "slug-2"]},
+            "only_upcoming": {"exclude": ["slug-1", "slug-3"]},
+        }
+    }
+
+    medias = await fetch_next_to_watch(
+        build_client(trakt), build_configuration(sensors)
+    )
+
+    assert {
+        kind: [show.ids.trakt for show in shows] for kind, shows in medias.items()
+    } == {"all": [3], "only_upcoming": [2, 4]}
+    # The show excluded by every sensor is not requested
+    assert not [path for path in trakt.paths if path.startswith("shows/1/")]
+
+
+async def test_sensors_do_not_share_their_medias() -> None:
+    trakt = build_trakt(1, first_aired="2100-01-01T00:00:00.000Z")
+    sensors: dict[str, Any] = {"next_to_watch": {"all": {}, "only_upcoming": {}}}
+
+    medias = await fetch_next_to_watch(
+        build_client(trakt), build_configuration(sensors)
+    )
+
+    assert medias["all"][0] == medias["only_upcoming"][0]
+    assert medias["all"][0] is not medias["only_upcoming"][0]
+
+
 async def test_unchanged_shows_are_not_requested_again() -> None:
     trakt = build_trakt(20)
     client = build_client(trakt)

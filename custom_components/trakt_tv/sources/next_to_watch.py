@@ -2,6 +2,7 @@
 
 import logging
 from asyncio import gather
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 
@@ -31,22 +32,33 @@ async def fetch_next_to_watch(
     options = configuration.get_options("next_to_watch")
     kinds = [kind for kind in NEXT_TO_WATCH_KINDS if kind.value.identifier in options]
 
-    async def fetch_kind(kind: TraktKind) -> list[Media]:
-        raw_shows = await fetch_watched(
-            client,
-            excluded_shows=options[kind.value.identifier]["exclude"],
-            exclude_finished=kind != TraktKind.NEXT_TO_WATCH_UPCOMING,
-        )
-        now = datetime.now(configuration.timezone)
-        medias: list[Media] = [
-            show
-            for show in map(Show.from_trakt, raw_shows)
-            if _is_displayed(show, kind, now)
+    if not kinds:
+        return {}
+
+    # Fetch the shows once for every sensor, without those that none of them displays
+    excluded_shows = {
+        kind: set(options[kind.value.identifier]["exclude"]) for kind in kinds
+    }
+    raw_shows = await fetch_watched(
+        client,
+        excluded_shows=set.intersection(*excluded_shows.values()),
+        exclude_finished=TraktKind.NEXT_TO_WATCH_UPCOMING not in kinds,
+    )
+    now = datetime.now(configuration.timezone)
+
+    async def complete_kind(kind: TraktKind) -> list[Media]:
+        # Each sensor has its own shows, because they are modified when completed
+        shows = [
+            Show.from_trakt(raw_show)
+            for raw_show in raw_shows
+            if raw_show["show"]["ids"]["slug"] not in excluded_shows[kind]
+            and (kind == TraktKind.NEXT_TO_WATCH_UPCOMING or not raw_show["finished"])
         ]
+        medias: list[Media] = [show for show in shows if _is_displayed(show, kind, now)]
         await complete_medias(medias, client.tmdb, configuration.language)
         return medias
 
-    medias = await gather(*(fetch_kind(kind) for kind in kinds))
+    medias = await gather(*(complete_kind(kind) for kind in kinds))
     return {
         kind.value.identifier: kind_medias
         for kind, kind_medias in zip(kinds, medias, strict=True)
@@ -64,7 +76,7 @@ def _is_displayed(show: Show, kind: TraktKind, now: datetime) -> bool:
 
 
 async def fetch_watched(
-    client: TraktClient, excluded_shows: list[str], exclude_finished: bool
+    client: TraktClient, excluded_shows: Collection[str], exclude_finished: bool
 ) -> list[dict[str, Any]]:
     """Fetch the watched shows that are neither hidden nor excluded."""
     # Workaround for a potential bug of the progress API, which returns hidden shows
@@ -138,7 +150,7 @@ async def _add_next_episode(
         extract_value_from(next_episode, ["number"]),
     )
 
-    res = {**show, "episode": episode}
+    res = {**show, "episode": episode, "finished": is_finished}
     if episode and episode.get("first_aired") is not None:
         res["first_aired"] = episode["first_aired"]
     return res
