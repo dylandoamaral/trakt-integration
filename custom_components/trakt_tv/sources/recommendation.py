@@ -20,7 +20,7 @@ async def fetch_recommendation(
         raw_medias = await client.request(
             "get",
             f"recommendations/{kind.value.path}"
-            f"?limit={max_medias}&ignore_collected=false",
+            f"?limit={max_medias}&ignore_collected=false&extended=full",
         )
         medias = [kind.value.model.from_trakt(media) for media in raw_medias or []]
         await complete_medias(medias, client.tmdb, configuration.language)

@@ -241,8 +241,7 @@ trakt_tv:
         max_medias: 20
         # How to sort the list of movies.
         # Options: "released", "title", "added", "rating"
-        # "rating" is the average rating of the Trakt users, it can differ from
-        # the rating displayed by the card, which comes from TMDB.
+        # "rating" is the average rating of the Trakt users.
         # Default: "released"
         sort_by: released
         # The sort order.
@@ -434,6 +433,10 @@ max: 10
 ```
 
 See the [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-card) page for formatting and display options to add to your card.
+
+#### Ratings
+
+The `rating` attribute of the medias is the average rating of the Trakt users, rounded to one decimal. It is missing when nobody rated the media yet.
 
 ---
 

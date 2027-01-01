@@ -26,15 +26,27 @@ TMDB_IDS = Identifiers(1, None, None, None, 1)
 def test_medias_without_value_are_last(sort_order: str, expected: list[str]) -> None:
     medias = [
         Movie(name="Unrated", ids=IDS),
-        Movie(name="High", ids=IDS, rating=2, rating_trakt=9),
-        Movie(name="Low", ids=IDS, rating=9, rating_trakt=2),
+        Movie(name="High", ids=IDS, rating=9),
+        Movie(name="Low", ids=IDS, rating=2),
     ]
 
     assert [m.name for m in sort_medias(medias, "rating", sort_order)] == expected
 
 
+@pytest.mark.parametrize("model", [Movie, Show])
+async def test_media_without_vote_has_no_rating(model: type[Media]) -> None:
+    media = model.from_trakt(build_media(1, rating=0.0))
+    trakt = FakeTrakt()
+    for path in ("movie/1", "tv/1"):
+        trakt.tmdb.answers[path] = {"vote_average": 8.0}
+
+    await media.get_more_information(build_client(trakt).tmdb, "en")
+
+    assert "rating" not in media.to_homeassistant()
+
+
 async def test_movie_is_completed_by_tmdb() -> None:
-    movie = Movie.from_trakt(build_media(1, rating=7.5))
+    movie = Movie.from_trakt(build_media(1, rating=7.53412))
 
     await movie.get_more_information(build_client(FakeTrakt()).tmdb, "en")
 
@@ -43,7 +55,7 @@ async def test_movie_is_completed_by_tmdb() -> None:
         "poster": "https://image.tmdb.org/t/p/w500/poster",
         "fanart": "https://image.tmdb.org/t/p/w500/fanart",
         "genres": ["Drama"],
-        "rating_trakt": 7.5,
+        "rating": 7.5,
         "runtime": None,
         "summary": "Summary",
         "trailer": "https://www.youtube.com/watch?v=trailer",

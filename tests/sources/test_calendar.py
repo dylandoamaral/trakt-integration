@@ -70,7 +70,7 @@ async def test_all_upcoming_uses_the_calendar_of_everyone() -> None:
     )
 
     assert upcoming == {"new_show": []}
-    assert trakt.urls == ["calendars/all/shows/new/2026-01-09/30"]
+    assert trakt.urls == ["calendars/all/shows/new/2026-01-09/30?extended=full"]
 
 
 @freeze_time("2026-01-10")
