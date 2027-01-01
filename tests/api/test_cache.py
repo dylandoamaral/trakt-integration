@@ -1,6 +1,10 @@
 from freezegun import freeze_time
 
-from custom_components.trakt_tv.api.cache import LONG_CACHE_EXPIRATION, Cache
+from custom_components.trakt_tv.api.cache import (
+    LONG_CACHE_EXPIRATION,
+    TMDB_CACHE_EXPIRATION,
+    Cache,
+)
 
 
 def test_retrieve_until_expiration() -> None:
@@ -40,3 +44,17 @@ def test_prune_removes_only_old_values() -> None:
 
         assert len(cache) == 1
         assert cache.retrieve("recent") == 2
+
+
+def test_prune_keeps_the_values_of_a_longer_expiration() -> None:
+    cache = Cache()
+
+    with freeze_time("2026-01-02") as clock:
+        cache.insert("key", 1)
+        clock.tick(TMDB_CACHE_EXPIRATION)
+        cache.prune(TMDB_CACHE_EXPIRATION)
+        assert len(cache) == 1
+
+        clock.tick(1)
+        cache.prune(TMDB_CACHE_EXPIRATION)
+        assert len(cache) == 0
