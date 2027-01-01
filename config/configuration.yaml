@@ -8,10 +8,16 @@ logger:
 frontend:
 
 lovelace:
-  mode: yaml
+  resource_mode: yaml
   resources:
-    - url: /local/custom-lovelace/upcoming-media-card/upcoming-media-card.js?v=0.1.1
-      type: js
+    - url: /local/upcoming-media-card.js
+      type: module
+  dashboards:
+    trakt-test:
+      mode: yaml
+      title: Trakt
+      icon: mdi:television
+      filename: ui-lovelace.yaml
 
 trakt_tv:
   language: fr

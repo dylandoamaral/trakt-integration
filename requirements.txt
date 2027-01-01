@@ -1,5 +1,0 @@
-homeassistant
-black==24.2.0
-freezegun==1.5.5
-isort==5.13.2
-pytest==9.2.0

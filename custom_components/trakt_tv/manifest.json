@@ -1,11 +1,11 @@
 {
   "domain": "trakt_tv",
   "name": "Trakt",
+  "codeowners": ["@dylandoamaral"],
   "config_flow": true,
   "documentation": "https://github.com/dylandoamaral/trakt-integration",
-  "issue_tracker": "https://github.com/dylandoamaral/trakt-integration/issues",
-  "codeowners": ["@dylandoamaral"],
-  "version": "0.18.1",
+  "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "integration_type": "hub"
+  "issue_tracker": "https://github.com/dylandoamaral/trakt-integration/issues",
+  "version": "0.18.1"
 }

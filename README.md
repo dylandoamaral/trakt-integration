@@ -467,9 +467,7 @@ Don't hesitate to [ask for features](https://github.com/dylandoamaral/trakt-inte
 
 If you want to add a feature or fix a bug by yourself, follow these instructions:
 
-1. Use [Visual Studio Code](https://github.com/microsoft/vscode) and use [dev containers](https://github.com/microsoft/vscode-dev-containers)
-2. In a browser open `localhost:8123`
-3. Add the trakt integration
-4. Start to develop a new feature
-
-:info: To restart home assistant use `make homeassistant`
+1. Open the repository in its [dev container](https://code.visualstudio.com/docs/devcontainers/containers), or run `make setup` on your machine
+2. Start Home Assistant with `make homeassistant`, then open `localhost:8123`
+3. Add the Trakt integration
+4. Start to develop a new feature, and run `make format check test` before opening a pull request
