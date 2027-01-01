@@ -30,7 +30,7 @@ async def fetch_collection(
         medias = [
             kind.value.model.from_trakt(media[identifier]) for media in raw_medias
         ]
-        await complete_medias(medias, configuration.language)
+        await complete_medias(medias, client.tmdb, configuration.language)
         res[identifier] = medias
 
     return res

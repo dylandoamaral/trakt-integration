@@ -9,6 +9,7 @@ from asyncio import gather
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ..api.cache import TMDB_CACHE_EXPIRATION
 from ..api.client import TraktClient
 from ..configuration import Configuration
 from ..data import TraktData
@@ -55,5 +56,6 @@ async def fetch_data(client: TraktClient, configuration: Configuration) -> Trakt
         *(MEDIA_SOURCES[source](client, configuration) for source in sources),
     )
     client.cache.prune()
+    client.tmdb.cache.prune(TMDB_CACHE_EXPIRATION)
 
     return TraktData(medias=dict(zip(sources, medias, strict=True)), stats=stats)

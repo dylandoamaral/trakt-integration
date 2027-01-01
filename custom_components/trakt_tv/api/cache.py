@@ -1,10 +1,11 @@
-"""In-memory cache of the Trakt answers."""
+"""In-memory cache of the Trakt and TMDB answers."""
 
 import time
 from typing import Any
 
 CACHE_EXPIRATION = 480  # 8 minutes
 LONG_CACHE_EXPIRATION = 3600  # 1 hour
+TMDB_CACHE_EXPIRATION = 86400  # 1 day
 
 
 class Cache:
@@ -34,9 +35,13 @@ class Cache:
 
         return value
 
-    def prune(self) -> None:
-        """Remove the values too old to be retrieved, whatever their expiration."""
-        oldest_time = time.time() - LONG_CACHE_EXPIRATION
+    def prune(self, expiration: int = LONG_CACHE_EXPIRATION) -> None:
+        """
+        Remove the values too old to be retrieved.
+
+        :param expiration: The longest expiration used with this cache, in seconds
+        """
+        oldest_time = time.time() - expiration
         self._entries = {
             key: entry
             for key, entry in self._entries.items()

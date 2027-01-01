@@ -43,7 +43,7 @@ async def fetch_next_to_watch(
             for show in map(Show.from_trakt, raw_shows)
             if _is_displayed(show, kind, now)
         ]
-        await complete_medias(medias, configuration.language)
+        await complete_medias(medias, client.tmdb, configuration.language)
         return medias
 
     medias = await gather(*(fetch_kind(kind) for kind in kinds))
