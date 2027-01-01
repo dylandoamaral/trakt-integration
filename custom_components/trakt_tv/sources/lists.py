@@ -6,12 +6,15 @@ from typing import Any
 
 from ..api.client import TraktClient
 from ..configuration import Configuration
-from ..models.media import MODELS, Media, complete_medias
+from ..models.media import MODELS, Media, complete_medias, sort_medias
 
 LOGGER = logging.getLogger(__name__)
 
 # Lists that exist for every user, with their own path in the API
 BUILT_IN_LISTS = ["watchlist", "favorites"]
+
+# Sort options relying on values that TMDB can change or provide
+TMDB_SORT_OPTIONS = ["rating", "runtime", "released"]
 
 
 async def fetch_lists(
@@ -82,5 +85,11 @@ async def _fetch_list(
     if not medias:
         LOGGER.warning("No entries found for list %s", options["friendly_name"])
 
-    await complete_medias(medias, configuration.language)
+    # Avoid requesting TMDB for medias that are not displayed, when the order is known
+    if options["sort_by"] not in TMDB_SORT_OPTIONS:
+        medias = sort_medias(medias, options["sort_by"], options["sort_order"])[
+            : options["max_medias"]
+        ]
+
+    await complete_medias(medias, client.tmdb, configuration.language)
     return medias

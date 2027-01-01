@@ -64,7 +64,7 @@ async def _fetch_kind(
         : options["max_medias"]
     ]
 
-    await complete_medias(medias, configuration.language)
+    await complete_medias(medias, client.tmdb, configuration.language)
     return medias
 
 
