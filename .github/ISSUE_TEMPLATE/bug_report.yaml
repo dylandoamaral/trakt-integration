@@ -34,3 +34,8 @@ body:
       label: Logs
       description: Home Assistant logs related to `trakt_tv`. Remove any personal information.
       render: text
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Drop here the file from **Settings > Devices & services > Trakt > ⋮ > Download diagnostics**. It does not contain your credentials nor the medias you watch, but it contains your `trakt_tv` configuration.

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Install what is needed to develop, and prepare the Home Assistant configuration.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+CARD_VERSION=0.7.3
+CARD_URL="https://raw.githubusercontent.com/custom-cards/upcoming-media-card/$CARD_VERSION/upcoming-media-card.js"
+
+if ! command -v uv >/dev/null; then
+    curl --location --silent --show-error --fail https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.local/bin:$PATH"
+fi
+
+uv sync --locked
+
+ln -sfn ../custom_components config/custom_components
+
+mkdir -p config/www
+curl --location --silent --show-error --fail --output config/www/upcoming-media-card.js "$CARD_URL"
+
+echo "Ready, start Home Assistant with: make homeassistant"

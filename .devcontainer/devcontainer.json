@@ -1,68 +1,49 @@
 {
-  "name": "TraktTV integration development",
-  "image": "ghcr.io/home-assistant/home-assistant:stable",
+  "name": "Trakt integration development",
+  "image": "mcr.microsoft.com/devcontainers/base:debian",
+  "remoteUser": "vscode",
 
-  "runArgs": ["--privileged", "-v", "/run/dbus:/run/dbus:ro"],
-
-  "appPort": ["8123:8123"],
-
-  "containerEnv": {
-    "PIP_DISABLE_PIP_VERSION_CHECK": "1"
+  "features": {
+    "ghcr.io/devcontainers-extra/features/apt-packages:1": {
+      "packages": "ffmpeg,libturbojpeg0,libpcap-dev"
+    }
   },
 
-  "mounts": [
-    "source=${localWorkspaceFolder}/.devcontainer/configuration.yaml,target=/config/configuration.yaml,type=bind,consistency=cached",
-    "source=${localWorkspaceFolder}/.devcontainer/ui-lovelace.yaml,target=/config/ui-lovelace.yaml,type=bind,consistency=cached",
-    "source=${localWorkspaceFolder}/.devcontainer/www,target=/config/www,type=bind,consistency=cached",
-    "source=${localWorkspaceFolder}/custom_components,target=/config/custom_components,type=bind,consistency=cached"
-  ],
+  "containerEnv": {
+    "UV_LINK_MODE": "copy"
+  },
 
-  "onCreateCommand": "pip install -r requirements.txt",
+  "postCreateCommand": "scripts/setup",
 
-  "overrideCommand": true,
-  "postStartCommand": "hass -c /config",
-
-  "postCreateCommand": [
-    "sh",
-    "-lc",
-    "apk update && apk add --no-cache zsh git wget make && RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c \"$(wget -qO- https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)\" || true"
-  ],
+  "forwardPorts": [8123],
+  "portsAttributes": {
+    "8123": {
+      "label": "Home Assistant",
+      "onAutoForward": "notify"
+    }
+  },
 
   "customizations": {
     "vscode": {
       "extensions": [
-        "aaron-bond.better-comments",
-        "coenraads.bracket-pair-colorizer-2",
-        "davidanson.vscode-markdownlint",
-        "dbaeumer.vscode-eslint",
-        "esbenp.prettier-vscode",
-        "github.copilot",
+        "charliermarsh.ruff",
         "github.vscode-pull-request-github",
         "ms-python.python",
         "ms-python.vscode-pylance",
-        "redhat.vscode-yaml",
-        "yzhang.markdown-all-in-one"
+        "redhat.vscode-yaml"
       ],
       "settings": {
         "files.eol": "\n",
-        "editor.tabSize": 2,
-        "editor.formatOnPaste": false,
-        "editor.formatOnSave": true,
         "files.trimTrailingWhitespace": true,
-        "markdown.extension.toc.githubCompatibility": true,
-        "editor.defaultFormatter": "esbenp.prettier-vscode",
-        "terminal.integrated.defaultProfile.linux": "zsh",
-        "python.defaultInterpreterPath": "/usr/local/bin/python",
-        "python.analysis.extraPaths": [
-          "/usr/src/homeassistant",
-          "/usr/local/lib/python3.13/site-packages"
-        ],
-        "files.watcherExclude": {
-          "**/.git/objects/**": true,
-          "**/.git/subtree-cache/**": true,
-          "**/node_modules/**": true,
-          "**/.hg/store/**": true,
-          "**/.rpt2_cache/**": true
+        "editor.formatOnSave": true,
+        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff",
+          "editor.codeActionsOnSave": {
+            "source.fixAll.ruff": "explicit",
+            "source.organizeImports.ruff": "explicit"
+          }
         }
       }
     }

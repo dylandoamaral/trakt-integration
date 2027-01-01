@@ -17,8 +17,15 @@ A Home Assistant custom integration (domain `trakt_tv`, distributed through HACS
 ## Commands
 
 ```bash
-pip install -r requirements.txt
+make setup  # install uv, the dependencies and the development configuration
 make format
-make check
+make check  # ruff and mypy
 make test
+make homeassistant  # start Home Assistant on localhost:8123
 ```
+
+## Structure
+
+- `api/` sends the requests, `sources/` fetches the medias of each section of the configuration, `models/` parses them
+- `coordinator.py` refreshes every source at once, `sensor.py` only displays the result
+- `tests/` mirrors `custom_components/trakt_tv/`
