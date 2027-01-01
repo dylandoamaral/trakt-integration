@@ -1,4 +1,9 @@
 changelog:
+  exclude:
+    authors:
+      # Version bump pull requests opened by the Continuous Deployment workflow
+      - github-actions
+      - github-actions[bot]
   categories:
     - title: Breaking Changes 🛠
       labels:
