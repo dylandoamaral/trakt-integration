@@ -21,7 +21,8 @@ async def fetch_anticipated(
             "get",
             f"{kind.value.path}/anticipated"
             f"?limit={options[identifier]['max_medias']}"
-            f"&ignore_collected={options[identifier]['exclude_collected']}",
+            f"&ignore_collected={options[identifier]['exclude_collected']}"
+            "&extended=full",
         )
         medias = [
             kind.value.model.from_trakt(media[identifier]) for media in raw_medias or []

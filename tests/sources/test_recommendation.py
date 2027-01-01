@@ -10,4 +10,6 @@ async def test_recommendation() -> None:
     recommendation = await fetch_recommendation(build_client(trakt), configuration)
 
     assert [media.ids.trakt for media in recommendation["show"]] == [2, 1]
-    assert trakt.urls == ["recommendations/shows?limit=2&ignore_collected=false"]
+    assert trakt.urls == [
+        "recommendations/shows?limit=2&ignore_collected=false&extended=full"
+    ]

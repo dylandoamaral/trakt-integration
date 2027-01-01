@@ -81,7 +81,7 @@ async def fetch_watched(
     """Fetch the watched shows that are neither hidden nor excluded."""
     # Workaround for a potential bug of the progress API, which returns hidden shows
     hidden_shows = await _fetch_hidden_shows(client)
-    raw_shows = await client.get_all_pages("sync/watched/shows?extended=noseasons")
+    raw_shows = await client.get_all_pages("sync/watched/shows?extended=full,noseasons")
 
     async def add_next_episode(show: dict[str, Any]) -> dict[str, Any] | None:
         async with client.show_semaphore:

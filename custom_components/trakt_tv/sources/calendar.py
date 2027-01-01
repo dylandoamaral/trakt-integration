@@ -42,7 +42,7 @@ async def fetch_calendar(
     if medias is None:
         try:
             medias = await client.request(
-                "get", f"calendars/{root}/{path}/{from_date}/{nb_days}"
+                "get", f"calendars/{root}/{path}/{from_date}/{nb_days}?extended=full"
             )
         except TraktNotFoundException as err:
             # Trakt can stop serving a calendar, as it did for the DVD one. The other

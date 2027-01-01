@@ -12,4 +12,6 @@ async def test_anticipated() -> None:
     anticipated = await fetch_anticipated(build_client(trakt), configuration)
 
     assert [media.ids.trakt for media in anticipated["movie"]] == [1, 2]
-    assert trakt.urls == ["movies/anticipated?limit=3&ignore_collected=True"]
+    assert trakt.urls == [
+        "movies/anticipated?limit=3&ignore_collected=True&extended=full"
+    ]

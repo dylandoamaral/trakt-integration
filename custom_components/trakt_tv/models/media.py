@@ -26,12 +26,7 @@ TMDB_IMAGES = "https://image.tmdb.org/t/p/w500"
 UNKNOWN_RELEASE_DATE = datetime.min.replace(tzinfo=UTC)
 
 # Sort options that are named differently from the media attribute they rely on
-SORT_BY_ATTRIBUTES = {
-    "added": "listed_at",
-    "title": "name",
-    # Known without requesting TMDB, unlike the rating displayed by default
-    "rating": "rating_trakt",
-}
+SORT_BY_ATTRIBUTES = {"added": "listed_at", "title": "name"}
 
 
 @dataclass
@@ -69,8 +64,7 @@ class Media(ABC):
     summary: str | None = None
     poster: str | None = None
     fanart: str | None = None
-    rating: float | None = None
-    rating_trakt: float | None = None
+    rating: float | None = None  # Average rating of the Trakt users
     runtime: int | None = None
     studio: str | None = None
     released: datetime | None = None  # Always set by get_more_information
@@ -110,8 +104,6 @@ class Media(ABC):
             self.fanart = f"{TMDB_IMAGES}{fanart}"
         if genres := data.get("genres"):
             self.genres = [genre["name"] for genre in genres]
-        if vote_average := data.get("vote_average"):
-            self.rating = vote_average
 
     def _common_information(self) -> dict[str, Any]:
         """Return the information displayed for both movies and shows."""
@@ -122,8 +114,9 @@ class Media(ABC):
             "poster": self.poster,
             "fanart": self.fanart,
             "genres": self.genres,
-            "rating": self.rating,
-            "rating_trakt": self.rating_trakt,
+            "rating": None if self.rating is None else round(self.rating, 1),
+            # NOTE: Deprecated since 2027-01-01, remove it from 2027-07-01
+            "rating_trakt": self.rating,
             "studio": self.studio,
             "trailer": self.trailer,
             "summary": self.summary,
@@ -152,7 +145,7 @@ class Movie(Media):
             ids=Identifiers.from_trakt(movie),
             rank=data.get("rank"),
             listed_at=parse_utc_date(data.get("listed_at")),
-            rating_trakt=movie.get("rating"),
+            rating=movie.get("rating") or None,  # Trakt returns 0 without any vote
         )
 
     async def get_more_information(self, tmdb: TmdbClient, language: str) -> None:
@@ -224,7 +217,7 @@ class Show(Media):
             rank=data.get("rank"),
             listed_at=parse_utc_date(data.get("listed_at")),
             runtime=show.get("runtime"),
-            rating_trakt=show.get("rating"),
+            rating=show.get("rating") or None,  # Trakt returns 0 without any vote
             last_activity_date=parse_utc_date(data.get("last_watched_at")),
         )
 
