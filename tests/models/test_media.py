@@ -1,9 +1,13 @@
+import time
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from custom_components.trakt_tv.models.media import (
     Identifiers,
+    Media,
     Movie,
     Show,
     sort_medias,
@@ -80,3 +84,49 @@ def test_show_displays_its_episode() -> None:
         information["deep_link"]
         == "https://trakt.tv/shows/slug-1/seasons/01/episodes/12"
     )
+
+
+@pytest.fixture(params=["UTC", "America/New_York", "Europe/Paris"])
+def machine_timezone(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Change the timezone of the machine."""
+    with monkeypatch.context() as context:
+        context.setenv("TZ", request.param)
+        time.tzset()
+        yield
+    time.tzset()
+
+
+@pytest.mark.usefixtures("machine_timezone")
+async def test_release_dates_of_tmdb_are_comparable() -> None:
+    movie = Movie(name="Movie", ids=IDS)
+    show = Show(name="Show", ids=IDS)
+    later_show = Show(
+        name="Later show", ids=IDS, released=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+    medias: list[Media] = [later_show, show, movie]
+
+    for media in medias:
+        await media.get_more_information("en")
+
+    # TMDB gives the same day for both, which has to be the same instant
+    assert movie.released == show.released
+    assert sort_medias(medias, "released")[-1] is later_show
+
+
+@pytest.mark.usefixtures("machine_timezone")
+async def test_medias_without_release_date_are_comparable() -> None:
+    dated = Movie(name="Dated", ids=IDS, released=datetime(2026, 1, 1, tzinfo=UTC))
+    undated: list[Media] = [Movie(name="Movie", ids=IDS), Show(name="Show", ids=IDS)]
+
+    with patch(
+        "custom_components.trakt_tv.api.tmdb.get_media_data",
+        AsyncMock(return_value={"release_date": "", "first_air_date": None}),
+    ):
+        for media in undated:
+            await media.get_more_information("en")
+
+    assert sort_medias([dated, *undated], "released") == [*undated, dated]
+    for media in undated:
+        assert media.to_homeassistant()["airdate"] == "0001-01-01T00:00:00Z"
