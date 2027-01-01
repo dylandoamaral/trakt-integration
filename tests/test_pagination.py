@@ -80,7 +80,7 @@ def medias(identifier: str, count: int) -> list[dict[str, Any]]:
 def test_all_pages_are_requested_when_trakt_applies_a_lower_limit() -> None:
     trakt = FakeTrakt({"items": list(range(280))}, max_page_size=100)
 
-    items = asyncio.run(build_api(trakt).request_all_pages("items?type=show"))
+    items = asyncio.run(build_api(trakt).get_all_pages("items?type=show"))
 
     assert items == list(range(280))
     assert trakt.urls == [
@@ -91,7 +91,7 @@ def test_all_pages_are_requested_when_trakt_applies_a_lower_limit() -> None:
 def test_single_page_is_requested_without_pagination_headers() -> None:
     web_session = SimpleNamespace(request=AsyncMock(return_value=FakeResponse([1, 2])))
 
-    items = asyncio.run(build_api(web_session).request_all_pages("items"))
+    items = asyncio.run(build_api(web_session).get_all_pages("items"))
 
     assert items == [1, 2]
     assert web_session.request.await_count == 1
@@ -107,7 +107,7 @@ def test_pagination_survives_a_rate_limited_page() -> None:
     web_session = SimpleNamespace(request=AsyncMock(side_effect=responses))
 
     with patch("custom_components.trakt_tv.apis.trakt.sleep", new=AsyncMock()):
-        items = asyncio.run(build_api(web_session).request_all_pages("items"))
+        items = asyncio.run(build_api(web_session).get_all_pages("items"))
 
     assert items == [1, 2]
 

@@ -75,7 +75,7 @@ class TraktApi:
         body, _ = await self.request_with_headers(method, url, retry, **kwargs)
         return body
 
-    async def request_all_pages(self, url: str) -> list[dict[str, Any]]:
+    async def get_all_pages(self, url: str) -> list[dict[str, Any]]:
         """Get the items of every page of a paginated endpoint."""
         separator = "&" if "?" in url else "?"
         items = []
@@ -194,7 +194,7 @@ class TraktApi:
                 "dropped",
             ]:
                 try:
-                    hidden_items = await self.request_all_pages(
+                    hidden_items = await self.get_all_pages(
                         f"users/hidden/{section}?type=show"
                     )
                 except TraktException as err:
@@ -213,9 +213,7 @@ class TraktApi:
             cache_insert(self.cache(), cache_key, hidden_shows)
 
         """Then, let's retrieve progress for current user by removing hidden or excluded shows"""
-        raw_shows = await self.request_all_pages(
-            "sync/watched/shows?extended=noseasons"
-        )
+        raw_shows = await self.get_all_pages("sync/watched/shows?extended=noseasons")
         raw_medias = []
 
         # Semaphore to avoid hammering Trakt API and triggering 429s.
@@ -527,7 +525,7 @@ class TraktApi:
         # Add extended info used for sorting
         path = f"{path}?extended=full"
 
-        return await self.request_all_pages(path)
+        return await self.get_all_pages(path)
 
     async def fetch_lists(self, configured_kind: TraktKind):
 
@@ -655,7 +653,7 @@ class TraktApi:
         # The API does not support sorting by rating, so we handle it manually later
         api_sort_by = sort_by if sort_by != "rating" else "released"
 
-        raw_medias = await self.request_all_pages(
+        raw_medias = await self.get_all_pages(
             f"users/me/watchlist/movies/{api_sort_by}?extended=full"
         )
 
@@ -670,8 +668,8 @@ class TraktApi:
         # Filtering for "only_unwatched"
         only_unwatched = configuration.is_watchlist_only_unwatched(identifier)
         if only_unwatched:
-            watched_movies = await self.request_all_pages("sync/watched/movies")
-            collected_movies = await self.request_all_pages("sync/collection/movies")
+            watched_movies = await self.get_all_pages("sync/watched/movies")
+            collected_movies = await self.get_all_pages("sync/collection/movies")
 
             watched_ids = (
                 {movie["movie"]["ids"]["trakt"] for movie in watched_movies}
@@ -728,7 +726,7 @@ class TraktApi:
         # The API does not support sorting by rating, so we handle it manually later
         api_sort_by = sort_by if sort_by != "rating" else "released"
 
-        raw_medias = await self.request_all_pages(
+        raw_medias = await self.get_all_pages(
             f"users/me/watchlist/shows/{api_sort_by}?extended=full"
         )
 
@@ -742,10 +740,10 @@ class TraktApi:
         # Filtering for "only_unwatched"
         only_unwatched = configuration.is_watchlist_only_unwatched(identifier)
         if only_unwatched:
-            watched_shows = await self.request_all_pages(
+            watched_shows = await self.get_all_pages(
                 "sync/watched/shows?extended=noseasons"
             )
-            collected_shows = await self.request_all_pages("sync/collection/shows")
+            collected_shows = await self.get_all_pages("sync/collection/shows")
 
             watched_ids = (
                 {show["show"]["ids"]["trakt"] for show in watched_shows}
