@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from asyncio import gather, sleep, timeout
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
@@ -21,6 +22,9 @@ from ..models.media import Medias
 from ..utils import cache_insert, cache_retrieve, deserialize_json, extract_value_from
 
 LOGGER = logging.getLogger(__name__)
+
+# Trakt caps the page size at 250 items, whatever the requested limit is.
+MAX_PAGE_SIZE = 250
 
 
 class TraktApi:
@@ -59,13 +63,44 @@ class TraktApi:
             guidance = f"Retrying at least {retry} time(s)."
             LOGGER.warn(f"{error} {guidance}")
             await sleep(wait_time)
-            return await self.request(method, url, retry, **kwargs)
+            return await self.request_with_headers(method, url, retry, **kwargs)
         else:
             guidance = f"Too many retries, if you find this error, please raise an issue at https://github.com/dylandoamaral/trakt-integration/issues."
             raise TraktException(f"{error} {guidance}")
 
-    async def request(self, method, url, retry=10, **kwargs) -> dict[str, Any]:
-        """Make a request."""
+    async def request(
+        self, method: str, url: str, retry: int = 10, **kwargs: Any
+    ) -> Any:
+        """Make a request and return its deserialized body."""
+        body, _ = await self.request_with_headers(method, url, retry, **kwargs)
+        return body
+
+    async def request_all_pages(self, url: str) -> list[dict[str, Any]]:
+        """Get the items of every page of a paginated endpoint."""
+        separator = "&" if "?" in url else "?"
+        items = []
+        page = 1
+        page_count = 1
+
+        while page <= page_count:
+            page_items, headers = await self.request_with_headers(
+                "get", f"{url}{separator}page={page}&limit={MAX_PAGE_SIZE}"
+            )
+            if not page_items:
+                break
+
+            items.extend(page_items)
+            # Rely on the header rather than on the size of the page because Trakt can
+            # apply a lower limit than the requested one.
+            page_count = int(headers.get("X-Pagination-Page-Count", 1))
+            page += 1
+
+        return items
+
+    async def request_with_headers(
+        self, method: str, url: str, retry: int = 10, **kwargs: Any
+    ) -> tuple[Any, Mapping[str, str]]:
+        """Make a request and return its deserialized body with the response headers."""
         access_token = await self.async_get_access_token()
         client_id = self.hass.data[DOMAIN]["configuration"]["client_id"]
         headers = {
@@ -86,7 +121,7 @@ class TraktApi:
         async with response:
             if response.ok:
                 text = await response.text()
-                return deserialize_json(text)
+                return deserialize_json(text), response.headers
 
             elif response.status == 429:
                 wait_time = int(response.headers.get("Retry-After", 60))
@@ -159,8 +194,8 @@ class TraktApi:
                 "dropped",
             ]:
                 try:
-                    hidden_items = await self.request(
-                        "get", f"users/hidden/{section}?type=show"
+                    hidden_items = await self.request_all_pages(
+                        f"users/hidden/{section}?type=show"
                     )
                 except TraktException as err:
                     LOGGER.warning("Skipping hidden section %s: %s", section, err)
@@ -178,7 +213,9 @@ class TraktApi:
             cache_insert(self.cache(), cache_key, hidden_shows)
 
         """Then, let's retrieve progress for current user by removing hidden or excluded shows"""
-        raw_shows = await self.request("get", f"sync/watched/shows?extended=noseasons")
+        raw_shows = await self.request_all_pages(
+            "sync/watched/shows?extended=noseasons"
+        )
         raw_medias = []
 
         # Semaphore to avoid hammering Trakt API and triggering 429s.
@@ -490,7 +527,7 @@ class TraktApi:
         # Add extended info used for sorting
         path = f"{path}?extended=full"
 
-        return await self.request("get", path)
+        return await self.request_all_pages(path)
 
     async def fetch_lists(self, configured_kind: TraktKind):
 
@@ -618,8 +655,8 @@ class TraktApi:
         # The API does not support sorting by rating, so we handle it manually later
         api_sort_by = sort_by if sort_by != "rating" else "released"
 
-        raw_medias = await self.request(
-            "get", f"users/me/watchlist/movies/{api_sort_by}?extended=full"
+        raw_medias = await self.request_all_pages(
+            f"users/me/watchlist/movies/{api_sort_by}?extended=full"
         )
 
         if raw_medias is None:
@@ -633,8 +670,8 @@ class TraktApi:
         # Filtering for "only_unwatched"
         only_unwatched = configuration.is_watchlist_only_unwatched(identifier)
         if only_unwatched:
-            watched_movies = await self.request("get", "sync/watched/movies")
-            collected_movies = await self.request("get", "sync/collection/movies")
+            watched_movies = await self.request_all_pages("sync/watched/movies")
+            collected_movies = await self.request_all_pages("sync/collection/movies")
 
             watched_ids = (
                 {movie["movie"]["ids"]["trakt"] for movie in watched_movies}
@@ -691,8 +728,8 @@ class TraktApi:
         # The API does not support sorting by rating, so we handle it manually later
         api_sort_by = sort_by if sort_by != "rating" else "released"
 
-        raw_medias = await self.request(
-            "get", f"users/me/watchlist/shows/{api_sort_by}?extended=full"
+        raw_medias = await self.request_all_pages(
+            f"users/me/watchlist/shows/{api_sort_by}?extended=full"
         )
 
         if raw_medias is None:
@@ -705,10 +742,10 @@ class TraktApi:
         # Filtering for "only_unwatched"
         only_unwatched = configuration.is_watchlist_only_unwatched(identifier)
         if only_unwatched:
-            watched_shows = await self.request(
-                "get", "sync/watched/shows?extended=noseasons"
+            watched_shows = await self.request_all_pages(
+                "sync/watched/shows?extended=noseasons"
             )
-            collected_shows = await self.request("get", "sync/collection/shows")
+            collected_shows = await self.request_all_pages("sync/collection/shows")
 
             watched_ids = (
                 {show["show"]["ids"]["trakt"] for show in watched_shows}
