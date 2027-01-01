@@ -1,0 +1,68 @@
+[project]
+name = "trakt-integration"
+version = "0.0.0" # The released version is in manifest.json
+description = "A Trakt integration for Home Assistant compatible with upcoming media card"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14.2"
+dependencies = []
+
+[dependency-groups]
+# homeassistant and pytest-homeassistant have to be upgraded together
+dev = [
+    "homeassistant==2026.12.4",
+    "mypy==2.4.0",
+    "pytest-homeassistant==2026.12.4",
+    "ruff==0.15.21",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+# Home Assistant must alias httpx before the respx plugin imports it
+addopts = "-p no:respx"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "error:::custom_components",
+    # Raised by Home Assistant and its dependencies
+    "ignore:Inheritance class HomeAssistantApplication:DeprecationWarning",
+    "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:backoff",
+    "ignore:It is recommended to use web.AppKey:",
+]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+# Home Assistant 2025.4, the oldest supported version, runs on Python 3.13
+target-version = "py313"
+extend-exclude = ["scripts/*.py"]
+
+[tool.ruff.lint]
+select = ["ANN", "ASYNC", "B", "C4", "D", "E", "F", "G", "I", "LOG", "PERF", "PT", "RET", "RUF", "SIM", "UP", "W"]
+ignore = [
+    "ANN401", # Trakt answers are not typed
+    "D203",   # Incompatible with D211
+    "D212",   # Incompatible with D213
+    "D107",   # __init__ is described by its class
+    "D205",   # Summaries can take several lines
+    "D400",
+    "D401",
+    "D415",
+    "E501",   # Handled by the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.mypy]
+python_version = "3.14"
+files = ["custom_components", "tests"]
+strict = true
+follow_imports = "silent"
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = "pytest_homeassistant.*"
+ignore_missing_imports = true

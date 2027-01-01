@@ -2,22 +2,42 @@ name: Continuous Integration
 
 on:
   push:
-    branches: ["*"]
+    branches: [main]
   pull_request:
-    branches: ["*"]
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    name: Check linting
+  check:
+    name: Check linting and types
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v1
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: "3.14"
+          enable-cache: true
       - name: Install requirements
-        run: pip install -r requirements.txt
-      - name: Check linting
+        run: uv sync --locked
+      - name: Check linting and types
         run: make check
-      - name: Run test
+
+  test:
+    name: Run tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install requirements
+        run: uv sync --locked
+      - name: Run tests
         run: make test
+
+  hassfest:
+    name: Home Assistant validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master

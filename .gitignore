@@ -1,6 +1,13 @@
 __pycache__
 pythonenv*
-.python-version
 .coverage
 .venv
 .env
+.mypy_cache
+.pytest_cache
+.ruff_cache
+
+# Home Assistant instance used to develop
+config/*
+!config/configuration.yaml
+!config/ui-lovelace.yaml

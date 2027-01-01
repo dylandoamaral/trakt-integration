@@ -1,14 +1,19 @@
+.PHONY: setup format check test homeassistant
+
+setup:
+	scripts/setup
+
 format:
-	black custom_components tests
-	isort custom_components tests
+	uv run ruff format
+	uv run ruff check --fix
 
 check:
-	black custom_components tests --check
-	isort custom_components tests --check
+	uv run ruff format --check
+	uv run ruff check
+	uv run mypy
 
 test:
-	pytest
+	uv run pytest
 
 homeassistant:
-	killall hass || true
-	hass -c /config
+	uv run hass --config config
