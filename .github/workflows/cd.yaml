@@ -68,6 +68,7 @@ jobs:
           gh pr create --base main --head "$branch" --title "$title" --body "Bump version to $VERSION."
 
           # GitHub may need a few seconds before the pull request becomes mergeable.
+          # It deletes the branch by itself once merged.
           for _ in {1..5}; do
             sleep 5
             gh pr merge "$branch" --squash --subject "$title" --body "" && break
@@ -79,7 +80,6 @@ jobs:
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          git push origin --delete "$branch"
 
       - name: Create tag and release
         env:
