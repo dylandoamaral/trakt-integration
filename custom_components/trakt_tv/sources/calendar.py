@@ -1,14 +1,18 @@
 """Medias released soon, for the sections upcoming and all_upcoming."""
 
+import logging
 from asyncio import gather
 from datetime import datetime
 from typing import Any
 
 from ..api.client import TraktClient
 from ..configuration import Configuration
+from ..exception import TraktNotFoundException
 from ..models.kind import UPCOMING_KINDS, TraktKind
 from ..models.media import Media, complete_medias
 from ..utils import compute_calendar_args
+
+LOGGER = logging.getLogger(__name__)
 
 # Maximum number of days that Trakt returns for a calendar request
 MAX_DAYS_PER_REQUEST = 33
@@ -36,9 +40,15 @@ async def fetch_calendar(
 
     medias: list[dict[str, Any]] | None = client.cache.retrieve(cache_key)
     if medias is None:
-        medias = await client.request(
-            "get", f"calendars/{root}/{path}/{from_date}/{nb_days}"
-        )
+        try:
+            medias = await client.request(
+                "get", f"calendars/{root}/{path}/{from_date}/{nb_days}"
+            )
+        except TraktNotFoundException as err:
+            # Trakt can stop serving a calendar, as it did for the DVD one. The other
+            # errors are temporary, so they fail the refresh to keep the previous data.
+            LOGGER.warning("Skipping calendar %s/%s: %s", root, path, err)
+            return []
         client.cache.insert(cache_key, medias)
 
     return medias or []

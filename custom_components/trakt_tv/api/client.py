@@ -12,7 +12,11 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
 
 from ..const import API_HOST
-from ..exception import TraktException, TraktRateLimitException
+from ..exception import (
+    TraktException,
+    TraktNotFoundException,
+    TraktRateLimitException,
+)
 from ..utils import deserialize_json
 from .cache import Cache
 from .tmdb import TmdbClient
@@ -144,9 +148,12 @@ class TraktClient:
 
                 if response.status != 429:
                     content = await response.text()
-                    raise TraktException(
+                    error = (
                         f"HTTP {response.status} API Error on {url}. Content: {content}"
                     )
+                    if response.status == 404:
+                        raise TraktNotFoundException(error)
+                    raise TraktException(error)
 
             self._register_rate_limit(response, url)
 
