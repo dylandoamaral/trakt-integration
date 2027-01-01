@@ -2,13 +2,12 @@
 
 import asyncio
 import logging
-from asyncio import gather, sleep
+from asyncio import gather, sleep, timeout
 from datetime import datetime
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
 from aiohttp import ClientResponse, ClientSession
-from async_timeout import timeout
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
 
