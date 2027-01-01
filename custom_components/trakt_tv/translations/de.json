@@ -4,7 +4,8 @@
         "abort": {
             "authorize_url_timeout": "Zeitüberschreitung beim Erzeugen der Anmelde-URL.",
             "missing_configuration": "Die Komponente ist nicht konfiguriert. Bitte die Dokumentation beachten.",
-            "no_url_available": "Keine URL verfügbar. Infos zu diesem Fehler: [Hilfe]({docs_url})"
+            "no_url_available": "Keine URL verfügbar. Infos zu diesem Fehler: [Hilfe]({docs_url})",
+            "reauth_successful": "Erneut erfolgreich bei Trakt angemeldet."
         },
         "create_entry": {
             "default": "Erfolgreich angemeldet"
@@ -12,6 +13,10 @@
         "step": {
             "pick_implementation": {
                 "title": "Anmeldemethode wählen"
+            },
+            "reauth_confirm": {
+                "title": "Erneut bei Trakt anmelden",
+                "description": "Trakt akzeptiert die aktuelle Anmeldung nicht mehr. Bitte bestätigen, um die App erneut zu autorisieren."
             },
             "user": {
                 "description": "Neue Trakt-Apps haben nur eine Client ID und melden sich per PKCE an – das Client Secret einfach leer lassen.",
