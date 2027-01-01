@@ -62,6 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     coordinator = DataUpdateCoordinator(
         hass=hass,
         logger=LOGGER,
+        config_entry=entry,
         name="trakt",
         update_method=async_update_data,
     )

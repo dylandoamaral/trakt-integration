@@ -8,8 +8,9 @@ from datetime import datetime
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
-from aiohttp import ClientResponse, ClientSession
+from aiohttp import ClientError, ClientResponseError, ClientSession
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
 
 from custom_components.trakt_tv.utils import compute_calendar_args
@@ -25,6 +26,9 @@ LOGGER = logging.getLogger(__name__)
 
 # Trakt caps the page size at 250 items, whatever the requested limit is.
 MAX_PAGE_SIZE = 250
+
+# Statuses of the token endpoint meaning that the refresh token is rejected for good.
+REJECTED_TOKEN_STATUSES = (400, 401)
 
 
 class TraktApi:
@@ -47,9 +51,24 @@ class TraktApi:
         return self.hass.data[DOMAIN].get("cache", {})
 
     async def async_get_access_token(self) -> str:
-        """Return a valid access token."""
+        """
+        Return a valid access token, refreshing it if needed.
+
+        :raises ConfigEntryAuthFailed: If the user has to sign in again
+        :raises TraktException: If the refresh failed because of a temporary error
+        """
         if not self.oauth_session.valid_token:
-            await self.oauth_session.async_ensure_token_valid()
+            try:
+                await self.oauth_session.async_ensure_token_valid()
+            except ClientError as err:
+                if (
+                    isinstance(err, ClientResponseError)
+                    and err.status in REJECTED_TOKEN_STATUSES
+                ):
+                    raise ConfigEntryAuthFailed(
+                        "Trakt rejected the refresh token, please sign in again"
+                    ) from err
+                raise TraktException(f"Can't refresh the access token: {err}") from err
 
         return self.oauth_session.token["access_token"]
 
@@ -847,6 +866,10 @@ class TraktApi:
 
     async def retrieve_data(self):
         async with timeout(1800):
+            # Refresh the token before starting the parallel requests, otherwise each
+            # of them would retry a failing refresh.
+            await self.async_get_access_token()
+
             configuration = Configuration(data=self.hass.data)
 
             sources = []

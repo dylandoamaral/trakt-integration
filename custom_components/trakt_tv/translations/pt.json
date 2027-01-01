@@ -4,7 +4,8 @@
         "abort": {
             "authorize_url_timeout": "Timeout a gerar o link de autorização URL.",
             "missing_configuration": "O componentne não se encontra configurado por favor consulta a documentação.",
-            "no_url_available": "Sem link disponivel . Para informação sobre este erro, ({docs_url})"
+            "no_url_available": "Sem link disponivel . Para informação sobre este erro, ({docs_url})",
+            "reauth_successful": "Sessão no Trakt iniciada novamente com sucesso."
         },
         "create_entry": {
             "default": "Autenticação efetuada"
@@ -12,6 +13,10 @@
         "step": {
             "pick_implementation": {
                 "title": "Escolhe o metodo de autenticação"
+            },
+            "reauth_confirm": {
+                "title": "Iniciar sessão no Trakt novamente",
+                "description": "O Trakt já não aceita a sessão atual. Submete para autorizar a aplicação novamente."
             },
             "user": {
                 "data": {
