@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
@@ -7,6 +8,7 @@ from custom_components.trakt_tv.exception import (
     TraktException,
     TraktRateLimitException,
 )
+from custom_components.trakt_tv.models.media import Media
 from custom_components.trakt_tv.sources import fetch_data
 from custom_components.trakt_tv.sources.calendar import (
     fetch_all_upcoming,
@@ -57,7 +59,27 @@ async def test_upcoming_joins_the_calendars_and_hides_released_medias() -> None:
 
     upcoming = await fetch_upcoming(build_client(trakt), build_configuration(sensors))
 
-    assert [media.ids.trakt for media in upcoming["movie"]] == [2, 3]
+    assert [media.ids.trakt for media in upcoming["movie"]] == [2, 3, 4]
+
+
+@freeze_time("2026-01-10")
+@pytest.mark.parametrize(
+    ("fetch", "source", "root"),
+    [(fetch_upcoming, "upcoming", "my"), (fetch_all_upcoming, "all_upcoming", "all")],
+)
+async def test_released_medias_do_not_use_the_slots_of_the_upcoming_ones(
+    fetch: Callable[..., Awaitable[dict[str, list[Media]]]], source: str, root: str
+) -> None:
+    released = [movie(trakt_id, "2026-01-09") for trakt_id in range(1, 4)]
+    upcoming = [movie(trakt_id, "2026-01-12") for trakt_id in range(4, 8)]
+    trakt = FakeTrakt({f"calendars/{root}/movies/2026-01-09/30": released + upcoming})
+    configuration = build_configuration({source: {"movie": {"max_medias": 3}}})
+
+    medias = await fetch(build_client(trakt), configuration)
+
+    assert [media.ids.trakt for media in medias["movie"]] == [4, 5, 6]
+    # Only the displayed medias are requested to TMDB
+    assert {path.split("/")[1] for path in trakt.tmdb.paths} == {"4", "5", "6"}
 
 
 @freeze_time("2026-01-10")

@@ -76,11 +76,11 @@ async def _fetch_calendars(
         now = datetime.now(configuration.timezone)
         medias = [
             media
-            for media in map(
-                kind.value.model.from_trakt, raw_medias[: kind_options["max_medias"]]
-            )
+            for media in map(kind.value.model.from_trakt, raw_medias)
             if media.released and media.released >= now
         ]
+        # The calendar starts yesterday, so only count the medias not released yet
+        medias = medias[: kind_options["max_medias"]]
         await complete_medias(medias, client.tmdb, configuration.language)
         return medias
 
