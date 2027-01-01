@@ -56,7 +56,6 @@ async def test_movie_is_completed_by_tmdb() -> None:
         "fanart": "https://image.tmdb.org/t/p/w500/fanart",
         "genres": ["Drama"],
         "rating": 7.5,
-        "rating_trakt": 7.53412,
         "runtime": None,
         "summary": "Summary",
         "trailer": "https://www.youtube.com/watch?v=trailer",

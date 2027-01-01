@@ -438,8 +438,6 @@ See the [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-car
 
 The `rating` attribute of the medias is the average rating of the Trakt users, rounded to one decimal. It is missing when nobody rated the media yet.
 
-The `rating_trakt` attribute is deprecated and will be removed after 2027-07-01, use `rating` instead.
-
 ---
 
 ## Workaround

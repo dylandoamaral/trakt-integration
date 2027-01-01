@@ -115,8 +115,6 @@ class Media(ABC):
             "fanart": self.fanart,
             "genres": self.genres,
             "rating": None if self.rating is None else round(self.rating, 1),
-            # NOTE: Deprecated since 2027-01-01, remove it from 2027-07-01
-            "rating_trakt": self.rating,
             "studio": self.studio,
             "trailer": self.trailer,
             "summary": self.summary,
