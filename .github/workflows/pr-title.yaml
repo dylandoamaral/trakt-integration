@@ -1,0 +1,60 @@
+name: Pull request title
+
+# Release notes are grouped by label (see .github/release.yaml), so each pull
+# request is labelled from the conventional commit type of its title.
+
+on:
+  # Required to label pull requests coming from forks. This runs with a write
+  # token, so never check out or run code from the pull request here.
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+
+jobs:
+  label:
+    name: Check title and add label
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label from title
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          # Only set when the title has just been edited
+          PREVIOUS_TITLE: ${{ github.event.changes.title.from }}
+        run: |
+          shopt -s nocasematch
+          pattern='^(feat|fix|docs|chore|ci|refactor|test|build|perf|style|revert)(\([^()]+\))?(!)?: .+'
+
+          # Print the label matching a title, or fail if it is not conventional.
+          label_for() {
+            [[ "$1" =~ $pattern ]] || return 1
+            if [ -n "${BASH_REMATCH[3]}" ]; then
+              echo "breaking change"
+              return
+            fi
+            case "${BASH_REMATCH[1]}" in
+              feat) echo "enhancement" ;;
+              fix) echo "bug" ;;
+              docs) echo "documentation" ;;
+              *) echo "chore" ;;
+            esac
+          }
+
+          if ! label=$(label_for "$TITLE"); then
+            echo "::error::The title must follow conventional commits, e.g. 'feat: add a sensor' or 'fix(config): handle empty lists'"
+            exit 1
+          fi
+
+          # Remove the label of the previous title, labels added by hand are kept.
+          if previous=$(label_for "$PREVIOUS_TITLE") && [ "$previous" != "$label" ]; then
+            gh pr edit "$NUMBER" --remove-label "$previous"
+          fi
+
+          gh pr edit "$NUMBER" --add-label "$label"
