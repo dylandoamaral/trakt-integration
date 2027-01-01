@@ -26,8 +26,8 @@ TMDB_IDS = Identifiers(1, None, None, None, 1)
 def test_medias_without_value_are_last(sort_order: str, expected: list[str]) -> None:
     medias = [
         Movie(name="Unrated", ids=IDS),
-        Movie(name="High", ids=IDS, rating=9),
-        Movie(name="Low", ids=IDS, rating=2),
+        Movie(name="High", ids=IDS, rating=2, rating_trakt=9),
+        Movie(name="Low", ids=IDS, rating=9, rating_trakt=2),
     ]
 
     assert [m.name for m in sort_medias(medias, "rating", sort_order)] == expected

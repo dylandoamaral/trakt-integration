@@ -172,7 +172,7 @@ LANGUAGE_CODES = [
     "zu",
 ]
 
-SORT_BY_OPTIONS = ["rating", "rating_trakt", "rank", "runtime", "released", "listed_at"]
+SORT_BY_OPTIONS = ["rating", "rank", "runtime", "released", "listed_at"]
 NEXT_TO_WATCH_SORT_BY_OPTIONS = ["released", "last_activity_date"]
 
 SORT_HOW_OPTIONS = ["asc", "desc"]
