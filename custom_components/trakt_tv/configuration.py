@@ -1,155 +1,41 @@
+"""Typed access to the YAML configuration, already validated by the schema."""
+
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict
-
-from dateutil.tz import tzlocal
-
-from custom_components.trakt_tv.const import DOMAIN
-from custom_components.trakt_tv.models.kind import TraktKind
+from typing import Any
+from zoneinfo import ZoneInfo
 
 
-@dataclass
+@dataclass(frozen=True)
 class Configuration:
-    data: Dict[str, Any]
+    """Configuration shared by every Trakt account."""
+
+    conf: dict[str, Any]
 
     @property
-    def conf(self) -> Dict[str, Any]:
-        return self.data[DOMAIN]["configuration"]
+    def language(self) -> str:
+        """Return the language of the information coming from TMDB."""
+        language: str = self.conf.get("language", "en")
+        return language
 
-    def get_language(self) -> str:
-        try:
-            return self.conf["language"]
-        except KeyError:
-            return "en"
-
-    def get_timezone(self) -> str:
-        try:
-            return self.conf["timezone"]
-        except KeyError:
-            return datetime.now(tzlocal()).tzname()
-
-    def identifier_exists(self, identifier: str, source: str) -> bool:
-        try:
-            self.conf["sensors"][source][identifier]
-            return True
-        except KeyError:
-            return False
-
-    def get_days_to_fetch(self, identifier: str, source: str) -> int:
-        try:
-            return self.conf["sensors"][source][identifier]["days_to_fetch"]
-        except KeyError:
-            return 30
-
-    def get_max_medias(self, identifier: str, source: str) -> int:
-        try:
-            return self.conf["sensors"][source][identifier]["max_medias"]
-        except KeyError:
-            return 3
-
-    def get_exclude_shows(self, identifier: str) -> list:
-        try:
-            return self.conf["sensors"]["next_to_watch"][identifier]["exclude"]
-        except KeyError:
-            return []
-
-    def next_to_watch_identifier_exists(self, identifier: str) -> bool:
-        return self.identifier_exists(identifier, "next_to_watch")
-
-    def upcoming_identifier_exists(
-        self, identifier: str, all_medias: bool = False
-    ) -> bool:
-        source = "all_upcoming" if all_medias else "upcoming"
-        return self.identifier_exists(identifier, source)
-
-    def get_upcoming_days_to_fetch(
-        self, identifier: str, all_medias: bool = False
-    ) -> int:
-        source = "all_upcoming" if all_medias else "upcoming"
-        return self.get_days_to_fetch(identifier, source)
-
-    def get_upcoming_max_medias(self, identifier: str, all_medias: bool = False) -> int:
-        source = "all_upcoming" if all_medias else "upcoming"
-        return self.get_max_medias(identifier, source)
-
-    def recommendation_identifier_exists(self, identifier: str) -> bool:
-        return self.identifier_exists(identifier, "recommendation")
-
-    def get_recommendation_max_medias(self, identifier: str) -> int:
-        return self.get_max_medias(identifier, "recommendation")
-
-    def anticipated_identifier_exists(self, identifier: str) -> bool:
-        return self.identifier_exists(identifier, "anticipated")
-
-    def get_anticipated_max_medias(self, identifier: str) -> int:
-        return self.get_max_medias(identifier, "anticipated")
-
-    def anticipated_exclude_collected(self, identifier: str) -> bool:
-        try:
-            return self.conf["sensors"]["anticipated"][identifier]["exclude_collected"]
-        except KeyError:
-            return False
-
-    def watchlist_identifier_exists(self, identifier: str) -> bool:
-        return self.identifier_exists(identifier, "watchlist")
-
-    def get_watchlist_max_medias(self, identifier: str) -> int:
-        try:
-            return self.conf["sensors"]["watchlist"][identifier]["max_medias"]
-        except KeyError:
-            return 20
-
-    def get_watchlist_sort_by(self, identifier: str) -> str:
-        try:
-            return self.conf["sensors"]["watchlist"][identifier]["sort_by"]
-        except KeyError:
-            return "released"
-
-    def get_watchlist_sort_order(self, identifier: str) -> str:
-        try:
-            return self.conf["sensors"]["watchlist"][identifier]["sort_order"]
-        except KeyError:
-            return "asc"
-
-    def is_watchlist_only_released(self, identifier: str) -> bool:
-        try:
-            return self.conf["sensors"]["watchlist"][identifier]["only_released"]
-        except KeyError:
-            return True
-
-    def is_watchlist_only_unwatched(self, identifier: str) -> bool:
-        try:
-            return self.conf["sensors"]["watchlist"][identifier]["only_unwatched"]
-        except KeyError:
-            return True
-
-    def collection_identifier_exists(self, identifier: str) -> bool:
-        return self.identifier_exists(identifier, "collection")
-
-    def get_collection_max_medias(self, identifier: str) -> int:
-        try:
-            return self.conf["sensors"]["collection"][identifier]["max_medias"]
-        except KeyError:
-            return 20
-
-    def get_sensor_config(self, identifier: str) -> list:
-        try:
-            return self.conf["sensors"][identifier]
-        except KeyError:
-            return []
-
-    def stats_key_exists(self, key: str) -> bool:
-        return key in self.conf["sensors"]["stats"]
+    @property
+    def timezone(self) -> ZoneInfo:
+        """Return the timezone used to know if a media is released."""
+        timezone = self.conf.get("timezone") or datetime.now().astimezone().tzname()
+        return ZoneInfo(timezone or "UTC")
 
     def source_exists(self, source: str) -> bool:
-        try:
-            self.conf["sensors"][source]
-            return True
-        except KeyError:
-            return False
+        """Return whether at least one sensor of this source is configured."""
+        return source in self.conf.get("sensors", {})
 
-    def get_kinds(self, source: str) -> list[TraktKind]:
-        return [
-            TraktKind.from_string(identifier)
-            for identifier in self.conf["sensors"][source].keys()
-        ]
+    def get_options(self, source: str) -> dict[str, dict[str, Any]]:
+        """Return the options of every sensor of a source, by identifier."""
+        options = self.conf.get("sensors", {}).get(source, {})
+        if source == "lists":
+            return {list_["friendly_name"]: list_ for list_ in options}
+        return dict(options)
+
+    def is_stat_enabled(self, key: str) -> bool:
+        """Return whether a sensor should be created for this stat."""
+        stats = self.conf.get("sensors", {}).get("stats", [])
+        return "all" in stats or key in stats

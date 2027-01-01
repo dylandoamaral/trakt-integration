@@ -1,0 +1,82 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from custom_components.trakt_tv.models.media import (
+    Identifiers,
+    Movie,
+    Show,
+    sort_medias,
+)
+
+from ..fake_trakt import build_media
+
+IDS = Identifiers(1, None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("sort_order", "expected"),
+    [("asc", ["Low", "High", "Unrated"]), ("desc", ["High", "Low", "Unrated"])],
+)
+def test_medias_without_value_are_last(sort_order: str, expected: list[str]) -> None:
+    medias = [
+        Movie(name="Unrated", ids=IDS),
+        Movie(name="High", ids=IDS, rating=9),
+        Movie(name="Low", ids=IDS, rating=2),
+    ]
+
+    assert [m.name for m in sort_medias(medias, "rating", sort_order)] == expected
+
+
+async def test_movie_is_completed_by_tmdb() -> None:
+    movie = Movie.from_trakt(build_media(1, rating=7.5))
+
+    await movie.get_more_information("en")
+
+    assert movie.to_homeassistant() == {
+        "title": "Title 1",
+        "poster": "https://image.tmdb.org/t/p/w500/poster",
+        "fanart": "https://image.tmdb.org/t/p/w500/fanart",
+        "genres": ["Drama"],
+        "rating_trakt": 7.5,
+        "runtime": None,
+        "summary": "Summary",
+        "trailer": "https://www.youtube.com/watch?v=trailer",
+        "release": "$day, $date $time",
+        "airdate": movie_airdate(movie),
+        "deep_link": "https://trakt.tv/movies/slug-1",
+        "ids": {
+            "trakt": 1,
+            "slug": "slug-1",
+            "tvdb": None,
+            "imdb": None,
+            "tmdb": 1,
+        },
+    }
+
+
+def movie_airdate(movie: Movie) -> str:
+    assert movie.released is not None
+    return movie.released.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_show_displays_its_episode() -> None:
+    episode = {"season": 1, "number": 12, "title": "Finale", "ids": {"trakt": 2}}
+    show = Show.from_trakt(
+        {
+            "show": build_media(1),
+            "episode": episode,
+            "first_aired": "2026-01-01T10:00:00.000Z",
+        }
+    )
+
+    information = show.to_homeassistant()
+
+    assert show.released == datetime(2026, 1, 1, 10, tzinfo=UTC)
+    assert information["airdate"] == "2026-01-01T10:00:00Z"
+    assert information["episode"] == "Finale"
+    assert information["number"] == "S01E12"
+    assert (
+        information["deep_link"]
+        == "https://trakt.tv/shows/slug-1/seasons/01/episodes/12"
+    )

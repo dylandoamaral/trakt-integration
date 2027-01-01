@@ -1,8 +1,9 @@
+"""Validation of the YAML configuration."""
+
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any
 from zoneinfo import ZoneInfo, available_timezones
 
-from dateutil.tz import tzlocal
 from homeassistant.helpers import config_validation as cv
 from voluptuous import ALLOW_EXTRA, PREVENT_EXTRA, In, Required, Schema
 
@@ -13,13 +14,14 @@ from .const import (
     SORT_BY_OPTIONS,
     SORT_HOW_OPTIONS,
 )
-from .models.kind import ANTICIPATED_KINDS, BASIC_KINDS, NEXT_TO_WATCH_KINDS, TraktKind
+from .models.kind import BASIC_KINDS, NEXT_TO_WATCH_KINDS, UPCOMING_KINDS
 
 
 def dictionary_to_schema(
-    dictionary: Dict[str, Any],
-    extra: str = PREVENT_EXTRA,
+    dictionary: dict[str, Any],
+    extra: int = PREVENT_EXTRA,
 ) -> Schema:
+    """Convert nested dictionaries to a schema."""
     return Schema(
         {
             key: dictionary_to_schema(value) if isinstance(value, dict) else value
@@ -29,7 +31,8 @@ def dictionary_to_schema(
     )
 
 
-def domain_schema() -> Schema:
+def domain_schema() -> dict[str, Any]:
+    """Schema of the integration."""
     timezone_default = datetime.now(ZoneInfo("UTC")).astimezone().tzname()
 
     return {
@@ -41,7 +44,8 @@ def domain_schema() -> Schema:
     }
 
 
-def sensors_schema() -> Dict[str, Any]:
+def sensors_schema() -> dict[str, Any]:
+    """Schema of the sensors, by source."""
     return {
         "upcoming": upcoming_schema(),
         "all_upcoming": upcoming_schema(),
@@ -55,9 +59,10 @@ def sensors_schema() -> Dict[str, Any]:
     }
 
 
-def upcoming_schema() -> Dict[str, Any]:
+def upcoming_schema() -> dict[str, Any]:
+    """Schema for the upcoming sensors."""
     subschemas = {}
-    for trakt_kind in TraktKind:
+    for trakt_kind in UPCOMING_KINDS:
         subschemas[trakt_kind.value.identifier] = {
             Required("days_to_fetch", default=30): cv.positive_int,
             Required("max_medias", default=3): cv.positive_int,
@@ -66,7 +71,8 @@ def upcoming_schema() -> Dict[str, Any]:
     return subschemas
 
 
-def next_to_watch_schema() -> Dict[str, Any]:
+def next_to_watch_schema() -> dict[str, Any]:
+    """Schema for the next to watch sensors."""
     subschemas = {}
     for trakt_kind in NEXT_TO_WATCH_KINDS:
         subschemas[trakt_kind.value.identifier] = {
@@ -79,7 +85,8 @@ def next_to_watch_schema() -> Dict[str, Any]:
     return subschemas
 
 
-def recommendation_schema() -> Dict[str, Any]:
+def recommendation_schema() -> dict[str, Any]:
+    """Schema for the recommendation sensors."""
     subschemas = {}
     for trakt_kind in BASIC_KINDS:
         subschemas[trakt_kind.value.identifier] = {
@@ -89,9 +96,10 @@ def recommendation_schema() -> Dict[str, Any]:
     return subschemas
 
 
-def anticipated_schema() -> Dict[str, Any]:
+def anticipated_schema() -> dict[str, Any]:
+    """Schema for the anticipated sensors."""
     subschemas = {}
-    for trakt_kind in ANTICIPATED_KINDS:
+    for trakt_kind in BASIC_KINDS:
         subschemas[trakt_kind.value.identifier] = {
             Required("max_medias", default=3): cv.positive_int,
             Required("exclude_collected", default=False): cv.boolean,
@@ -100,7 +108,7 @@ def anticipated_schema() -> Dict[str, Any]:
     return subschemas
 
 
-def watchlist_schema() -> Dict[str, Any]:
+def watchlist_schema() -> dict[str, Any]:
     """Schema for the watchlist sensor."""
     subschema = {
         Required("only_released", default=True): cv.boolean,
@@ -118,7 +126,7 @@ def watchlist_schema() -> Dict[str, Any]:
     }
 
 
-def collection_schema() -> Dict[str, Any]:
+def collection_schema() -> dict[str, Any]:
     """Schema for the collection sensor."""
     subschema = {
         Required("max_medias", default=20): cv.positive_int,
@@ -131,7 +139,8 @@ def collection_schema() -> Dict[str, Any]:
 
 
 def lists_schema() -> dict[Required, Any]:
-    schema = {
+    """Schema for a list sensor."""
+    return {
         Required("list_id"): cv.string,
         Required("friendly_name"): cv.string,
         Required("max_medias", default=3): cv.positive_int,
@@ -141,10 +150,9 @@ def lists_schema() -> dict[Required, Any]:
         Required("sort_order", default="asc"): In(SORT_HOW_OPTIONS),
     }
 
-    return schema
-
 
 def stats_schema() -> list[str]:
+    """Stats that can be enabled."""
     return [
         "all",
         "movies_plays",

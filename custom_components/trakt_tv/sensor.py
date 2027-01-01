@@ -1,367 +1,212 @@
-"""Platform for sensor integration."""
+"""Sensors displaying medias and statistics."""
 
-import logging
-from datetime import timedelta
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
 
-from homeassistant.helpers.entity import Entity
+from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .configuration import Configuration
-from .const import DOMAIN
-from .models.kind import ANTICIPATED_KINDS, BASIC_KINDS, NEXT_TO_WATCH_KINDS, TraktKind
-from .models.media import first_item
+from .coordinator import TraktConfigEntry, TraktCoordinator
+from .entity import TraktEntity
+from .models.kind import BASIC_KINDS, NEXT_TO_WATCH_KINDS, UPCOMING_KINDS, TraktKind
+from .models.media import FIRST_ITEM, sort_medias
 
-LOGGER = logging.getLogger(__name__)
+# The coordinator already fetches the data of every sensor at once
+PARALLEL_UPDATES = 0
 
-SCAN_INTERVAL = timedelta(minutes=8)
+STATS_UNITS = [
+    "ratings",
+    "minutes",
+    "comments",
+    "friends",
+    "followers",
+    "following",
+    "episodes",
+    "movies",
+    "shows",
+    "seasons",
+]
 
 
-async def async_setup_entry(hass, config_entry, async_add_entities):
-    """Set up the sensor platform."""
-    coordinator = hass.data[DOMAIN]["instances"]["coordinator"]
-    configuration = Configuration(hass.data)
+@dataclass(frozen=True)
+class SourceInformation:
+    """How to display the sensors of a source."""
 
-    sensors = []
+    name: str
+    kinds: list[TraktKind]
+    icon: str
+    show_icon: str | None = None
+    """Icon of the shows, if different from the other kinds."""
 
-    for trakt_kind in TraktKind:
-        identifier = trakt_kind.value.identifier
-        for all_medias in [False, True]:
-            if configuration.upcoming_identifier_exists(identifier, all_medias):
-                sensor = TraktSensor(
-                    hass=hass,
-                    config_entry=config_entry,
-                    coordinator=coordinator,
-                    trakt_kind=trakt_kind,
-                    source="all_upcoming" if all_medias else "upcoming",
-                    prefix="Trakt All Upcoming" if all_medias else "Trakt Upcoming",
-                    mdi_icon="mdi:calendar",
-                )
-                sensors.append(sensor)
 
-        if trakt_kind not in BASIC_KINDS:
-            continue
+SOURCES = {
+    "upcoming": SourceInformation("Trakt Upcoming", UPCOMING_KINDS, "mdi:calendar"),
+    "all_upcoming": SourceInformation(
+        "Trakt All Upcoming", UPCOMING_KINDS, "mdi:calendar"
+    ),
+    "recommendation": SourceInformation(
+        "Trakt Recommendation", BASIC_KINDS, "mdi:movie"
+    ),
+    "anticipated": SourceInformation(
+        "Trakt Anticipated", BASIC_KINDS, "mdi:movie", "mdi:television"
+    ),
+    "next_to_watch": SourceInformation(
+        "Trakt Next To Watch", NEXT_TO_WATCH_KINDS, "mdi:calendar"
+    ),
+    "watchlist": SourceInformation(
+        "Trakt Watchlist", BASIC_KINDS, "mdi:movie", "mdi:television"
+    ),
+    "collection": SourceInformation(
+        "Trakt Collection", BASIC_KINDS, "mdi:movie", "mdi:television"
+    ),
+}
 
-        if configuration.recommendation_identifier_exists(identifier):
-            sensor = TraktSensor(
-                hass=hass,
-                config_entry=config_entry,
-                coordinator=coordinator,
-                trakt_kind=trakt_kind,
-                source="recommendation",
-                prefix="Trakt Recommendation",
-                mdi_icon="mdi:movie",
-            )
-            sensors.append(sensor)
 
-    for trakt_kind in TraktKind:
-        if trakt_kind in ANTICIPATED_KINDS:
-            identifier = trakt_kind.value.identifier
-            if configuration.anticipated_identifier_exists(identifier):
-                sensor = TraktSensor(
-                    hass=hass,
-                    config_entry=config_entry,
-                    coordinator=coordinator,
-                    trakt_kind=trakt_kind,
-                    source="anticipated",
-                    prefix="Trakt Anticipated",
-                    mdi_icon=(
-                        "mdi:movie"
-                        if trakt_kind == TraktKind.ANTICIPATED_MOVIE
-                        else "mdi:television"
-                    ),
-                )
-                sensors.append(sensor)
+@dataclass(frozen=True, kw_only=True)
+class TraktMediasSensorDescription(SensorEntityDescription):
+    """Description of a sensor displaying medias."""
 
-    for trakt_kind in TraktKind:
-        if trakt_kind not in NEXT_TO_WATCH_KINDS:
-            continue
+    source: str
+    identifier: str
+    settings: dict[str, Any]
+    """Options of the sensor in the YAML configuration."""
 
-        identifier = trakt_kind.value.identifier
 
-        if configuration.next_to_watch_identifier_exists(identifier):
-            sensor = TraktSensor(
-                hass=hass,
-                config_entry=config_entry,
-                coordinator=coordinator,
-                trakt_kind=trakt_kind,
-                source=identifier,
-                prefix="Trakt Next To Watch",
-                mdi_icon="mdi:calendar",
-            )
-            sensors.append(sensor)
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: TraktConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Create the sensors of an account."""
+    coordinator = entry.runtime_data
+    configuration = coordinator.configuration
 
-    if configuration.watchlist_identifier_exists("movie"):
-        sensor = TraktSensor(
-            hass=hass,
-            config_entry=config_entry,
-            coordinator=coordinator,
-            trakt_kind=TraktKind.MOVIE,
-            source="watchlist",
-            prefix="Trakt Watchlist",
-            mdi_icon="mdi:movie",
-        )
-        sensors.append(sensor)
+    async_add_entities(
+        TraktMediasSensor(coordinator, description)
+        for description in [
+            *_describe_medias_sensors(configuration),
+            *_describe_lists_sensors(configuration),
+        ]
+    )
+    async_add_entities(
+        TraktStatSensor(coordinator, key)
+        for key, value in coordinator.data.stats.items()
+        # Some stats are not a valid state (e.g. rating distribution dict)
+        if not isinstance(value, dict) and configuration.is_stat_enabled(key)
+    )
 
-    if configuration.watchlist_identifier_exists("show"):
-        sensor = TraktSensor(
-            hass=hass,
-            config_entry=config_entry,
-            coordinator=coordinator,
-            trakt_kind=TraktKind.SHOW,
-            source="watchlist",
-            prefix="Trakt Watchlist",
-            mdi_icon="mdi:television",
-        )
-        sensors.append(sensor)
 
-    if configuration.collection_identifier_exists("movie"):
-        sensor = TraktSensor(
-            hass=hass,
-            config_entry=config_entry,
-            coordinator=coordinator,
-            trakt_kind=TraktKind.MOVIE,
-            source="collection",
-            prefix="Trakt Collection",
-            mdi_icon="mdi:movie",
-        )
-        sensors.append(sensor)
-
-    if configuration.collection_identifier_exists("show"):
-        sensor = TraktSensor(
-            hass=hass,
-            config_entry=config_entry,
-            coordinator=coordinator,
-            trakt_kind=TraktKind.SHOW,
-            source="collection",
-            prefix="Trakt Collection",
-            mdi_icon="mdi:television",
-        )
-        sensors.append(sensor)
-
-    for trakt_kind in TraktKind:
-        if trakt_kind != TraktKind.LIST:
-            continue
-
-        identifier = trakt_kind.value.identifier
-
-        if configuration.source_exists(identifier):
-            for list_entry in configuration.get_sensor_config(identifier):
-                sensor = TraktSensor(
-                    hass=hass,
-                    config_entry=config_entry,
-                    coordinator=coordinator,
-                    trakt_kind=trakt_kind,
-                    source=identifier,
-                    prefix=f"Trakt List {list_entry['friendly_name']}",
-                    mdi_icon="mdi:view-list",
-                    sensor_data=list_entry,
-                    sensor_identifier=list_entry["friendly_name"]
-                    .replace(" ", "_")
-                    .lower(),
-                )
-                sensors.append(sensor)
-
-    # Add sensors for stats
-    if configuration.source_exists("stats"):
-        stats = {}
-        # Check if the coordinator has data
-        if coordinator.data:
-            stats = coordinator.data.get("stats", {})
-
-        # Check if all stats are allowed
-        allow_all = configuration.stats_key_exists("all")
-
-        # Create a sensor for each key in the stats
-        for key, value in stats.items():
-            # Skip the key if it is not a valid state (e.g. rating distribution dict)
-            if isinstance(value, dict):
+def _describe_medias_sensors(
+    configuration: Configuration,
+) -> Iterator[TraktMediasSensorDescription]:
+    """Describe the configured sensors, except the lists."""
+    for source, information in SOURCES.items():
+        options = configuration.get_options(source)
+        for kind in information.kinds:
+            identifier = kind.value.identifier
+            if identifier not in options:
                 continue
 
-            # Skip if not allowed in config
-            if not allow_all and not configuration.stats_key_exists(key):
-                continue
+            # These prefixes are part of the unique ids, so they can't be changed
+            prefix = identifier if source == "next_to_watch" else source
+            icon = information.icon
+            if kind == TraktKind.SHOW and information.show_icon:
+                icon = information.show_icon
 
-            # Transform the key to a more readable format
-            title = key.replace("_", " ").title()
-
-            # Create the sensor
-            sensor = TraktStateSensor(
-                hass=hass,
-                coordinator=coordinator,
-                prefix="Trakt Stats",
-                mdi_icon="mdi:chart-line",
-                title=title,
-                state=value,
+            yield TraktMediasSensorDescription(
+                key=f"{prefix}_{identifier}",
+                name=f"{information.name} {kind.value.name}",
+                icon=icon,
+                native_unit_of_measurement=kind.value.unit,
+                source=source,
+                identifier=identifier,
+                settings=options[identifier],
             )
-            sensors.append(sensor)
-
-    async_add_entities(sensors)
 
 
-class TraktSensor(Entity):
-    """Representation of a trakt sensor."""
+def _describe_lists_sensors(
+    configuration: Configuration,
+) -> Iterator[TraktMediasSensorDescription]:
+    """Describe the sensors of the configured lists."""
+    for name, options in configuration.get_options("lists").items():
+        yield TraktMediasSensorDescription(
+            key=f"lists_lists_{name.replace(' ', '_').lower()}",
+            name=f"Trakt List {name}",
+            icon="mdi:view-list",
+            native_unit_of_measurement="medias",
+            source="lists",
+            identifier=name,
+            settings=options,
+        )
 
-    _attr_has_entity_name = True
+
+class TraktMediasSensor(TraktEntity, SensorEntity):
+    """Sensor displaying medias in the upcoming media card."""
+
+    entity_description: TraktMediasSensorDescription
 
     def __init__(
-        self,
-        hass,
-        config_entry,
-        coordinator,
-        trakt_kind: TraktKind,
-        source: str,
-        prefix: str,
-        mdi_icon: str,
-        sensor_data: dict | None = None,
-        sensor_identifier: str | None = None,
-    ):
+        self, coordinator: TraktCoordinator, description: TraktMediasSensorDescription
+    ) -> None:
         """Initialize the sensor."""
-        self.hass = hass
-        self.config_entry = config_entry
-        self.coordinator = coordinator
-        self.trakt_kind = trakt_kind
-        self.source = source
-        self.prefix = prefix
-        self.mdi_icon = mdi_icon
-        self.sensor_data = sensor_data
-        self._attr_unique_id = f"{self.config_entry.entry_id}_{self.source}_{self.trakt_kind.value.identifier}{f'_{sensor_identifier}' if sensor_identifier else ''}"
+        super().__init__(coordinator, description)
 
     @property
-    def name(self):
-        """Return the name of the sensor."""
-        if not self.trakt_kind.value.name:
-            return f"{self.prefix}"
-        return f"{self.prefix} {self.trakt_kind.value.name}"
-
-    @property
-    def medias(self):
-        if not self.coordinator.data:
-            return None
-
-        if self.trakt_kind == TraktKind.LIST:
-            try:
-                name = self.sensor_data["friendly_name"]
-                return self.coordinator.data[self.source][self.trakt_kind][name]
-            except KeyError:
-                return None
-
-        try:
-            return self.coordinator.data[self.source][self.trakt_kind]
-        except KeyError:
-            return None
-
-    @property
-    def configuration(self):
-        identifier = self.trakt_kind.value.identifier
-        data = self.hass.data[DOMAIN]
-        source = (
-            "next_to_watch" if self.trakt_kind in NEXT_TO_WATCH_KINDS else self.source
+    def medias(self) -> list[dict[str, Any]]:
+        """Return the medias to display, preceded by the template of the card."""
+        description = self.entity_description
+        settings = description.settings
+        medias = self.coordinator.data.medias.get(description.source, {}).get(
+            description.identifier
         )
-        return data["configuration"]["sensors"][source][identifier]
-
-    @property
-    def data(self):
-        if not self.medias:
+        if medias is None:
             return []
 
-        if self.source == "collection":
-            max_medias = self.configuration["max_medias"]
-            medias = [media.to_homeassistant() for media in self.medias.items]
-            return [first_item] + medias[:max_medias]
+        # The collection keeps the order of Trakt
+        if description.source != "collection":
+            medias = sort_medias(
+                medias,
+                settings.get("sort_by", "released"),
+                settings.get("sort_order", "asc"),
+            )
 
-        sort_config = {}
-        if self.trakt_kind == TraktKind.LIST:
-            sort_config = self.sensor_data
-        elif "sort_by" in self.configuration:
-            sort_config = self.configuration
-
-        if sort_config:
-            sort_by = sort_config["sort_by"]
-            sort_order = sort_config["sort_order"]
-            max_medias = sort_config["max_medias"]
-            return self.medias.to_homeassistant(sort_by, sort_order)[0 : max_medias + 1]
-
-        max_medias = self.configuration["max_medias"]
-        return self.medias.to_homeassistant()[0 : max_medias + 1]
+        displayed_medias = medias[: settings["max_medias"]]
+        return [FIRST_ITEM, *(media.to_homeassistant() for media in displayed_medias)]
 
     @property
-    def state(self):
-        """Return the state of the sensor."""
-        return max([len(self.data) - 1, 0])
+    def native_value(self) -> int:
+        """Return the number of medias, without the template."""
+        return max(len(self.medias) - 1, 0)
 
     @property
-    def icon(self):
-        """Return the icon to use in the frontend, if any."""
-        return self.mdi_icon
-
-    @property
-    def unit_of_measurement(self):
-        """Return the unit of measurement of this entity, if any."""
-        if self.trakt_kind.value.unit:
-            return self.trakt_kind.value.unit
-        return self.trakt_kind.value.path.split("/")[0]
-
-    @property
-    def extra_state_attributes(self):
-        """Return the state attributes of the sensor."""
-        return {"data": self.data}
-
-    @property
-    def has_entity_name(self) -> bool:
-        """Return if the name of the entity is describing only the entity itself."""
-        return True
-
-    async def async_update(self):
-        """Request coordinator to update data."""
-        await self.coordinator.async_request_refresh()
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the data read by the upcoming media card."""
+        return {"data": self.medias}
 
 
-class TraktStateSensor(Entity):
-    """Trakt sensor to show data as state"""
+class TraktStatSensor(TraktEntity, SensorEntity):
+    """Sensor displaying a statistic of the user."""
 
-    _attr_has_entity_name = True
-
-    def __init__(
-        self,
-        hass,
-        coordinator,
-        prefix: str,
-        mdi_icon: str,
-        title: str,
-        state: str,
-    ):
+    def __init__(self, coordinator: TraktCoordinator, key: str) -> None:
         """Initialize the sensor."""
-        self.hass = hass
-        self.coordinator = coordinator
-        self.prefix = prefix
-        self.icon = mdi_icon
-        self.title = title
-        self.state = state
+        super().__init__(
+            coordinator,
+            SensorEntityDescription(
+                key=f"stats_{key}",
+                name=f"Trakt Stats {key.replace('_', ' ').title()}",
+                icon="mdi:chart-line",
+                native_unit_of_measurement=next(
+                    (unit for unit in STATS_UNITS if unit in key), None
+                ),
+            ),
+        )
+        self.stat = key
 
     @property
-    def name(self):
-        """Return the name of the sensor."""
-        return f"{self.prefix} {self.title}"
-
-    @property
-    def unit_of_measurement(self):
-        """Return the unit of measurement of this entity"""
-        units = [
-            "ratings",
-            "minutes",
-            "comments",
-            "friends",
-            "followers",
-            "following",
-            "episodes",
-            "movies",
-            "shows",
-            "seasons",
-        ]
-        for unit in units:
-            if unit in self.title.lower():
-                return unit
-        return None
-
-    async def async_update(self):
-        """Request coordinator to update data."""
-        await self.coordinator.async_request_refresh()
+    def native_value(self) -> int | float | None:
+        """Return the value of the statistic."""
+        value: int | float | None = self.coordinator.data.stats.get(self.stat)
+        return value

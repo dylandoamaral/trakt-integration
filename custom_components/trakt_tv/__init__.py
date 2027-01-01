@@ -1,93 +1,64 @@
 """The Trakt integration."""
 
-import asyncio
-import logging
-
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET
+from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.config_entry_oauth2_flow import (
     OAuth2Session,
     async_get_config_entry_implementation,
 )
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.typing import ConfigType
 
-from .apis.trakt import TraktApi
+from .api.client import ClientState, TraktClient
 from .config_flow import OAuth2FlowHandler
+from .configuration import Configuration
 from .const import DOMAIN
-from .exception import TraktException
+from .coordinator import TraktConfigEntry, TraktCoordinator
+from .data import DATA_TRAKT, TraktDomainData
 from .oauth import build_implementation
 from .schema import configuration_schema
-from .utils import update_domain_data
-
-LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = configuration_schema
-PLATFORMS = ["sensor"]
+PLATFORMS = [Platform.SENSOR]
 
 
-async def async_setup(hass: HomeAssistant, config: dict):
-    """Set up the TraktTV component from a yaml (not supported)."""
-    update_domain_data(hass, "configuration", CONFIG_SCHEMA(config).get(DOMAIN, {}))
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Read the sensors to create from the YAML configuration."""
+    configuration = Configuration(CONFIG_SCHEMA(config).get(DOMAIN, {}))
+    hass.data[DATA_TRAKT] = TraktDomainData(configuration)
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
-    """Set up TraktTV from a config entry."""
+async def async_setup_entry(hass: HomeAssistant, entry: TraktConfigEntry) -> bool:
+    """Set up a Trakt account from a config entry."""
+    client_id = entry.data[CONF_CLIENT_ID]
     OAuth2FlowHandler.async_register_implementation(
         hass,
-        build_implementation(
-            hass,
-            entry.data[CONF_CLIENT_ID],
-            entry.data.get(CONF_CLIENT_SECRET),
-        ),
+        build_implementation(hass, client_id, entry.data.get(CONF_CLIENT_SECRET)),
     )
-
     implementation = await async_get_config_entry_implementation(hass, entry)
-    session = OAuth2Session(hass, entry, implementation)
 
-    configuration = {"client_id": entry.data[CONF_CLIENT_ID]}
-    update_domain_data(hass, "configuration", configuration)
-
-    api = TraktApi(async_get_clientsession(hass), session, hass)
-
-    # Implementing Fail Fast for the Coordinator
-    async def async_update_data():
-        try:
-            return await api.retrieve_data()
-        except TraktException as err:
-            raise UpdateFailed(f"Communication error with Trakt API: {err}")
-
-    coordinator = DataUpdateCoordinator(
-        hass=hass,
-        logger=LOGGER,
-        config_entry=entry,
-        name="trakt",
-        update_method=async_update_data,
+    domain_data = hass.data[DATA_TRAKT]
+    client = TraktClient(
+        async_get_clientsession(hass),
+        OAuth2Session(hass, entry, implementation),
+        client_id,
+        domain_data.client_states.setdefault(entry.entry_id, ClientState()),
     )
-
+    coordinator = TraktCoordinator(hass, entry, client, domain_data.configuration)
     await coordinator.async_config_entry_first_refresh()
-
-    instances = {"coordinator": coordinator, "api": api}
-    update_domain_data(hass, "instances", instances)
+    entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
+async def async_unload_entry(hass: HomeAssistant, entry: TraktConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = all(
-        await asyncio.gather(
-            *[
-                hass.config_entries.async_forward_entry_unload(entry, platform)
-                for platform in PLATFORMS
-            ]
-        )
-    )
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
-    return unload_ok
+
+async def async_remove_entry(hass: HomeAssistant, entry: TraktConfigEntry) -> None:
+    """Forget the cached answers of a removed account."""
+    if domain_data := hass.data.get(DATA_TRAKT):
+        domain_data.client_states.pop(entry.entry_id, None)

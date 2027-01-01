@@ -26,14 +26,14 @@ class OAuth2FlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
         """Return logger."""
         return logging.getLogger(__name__)
 
-    async def async_step_user(self, user_input=None):
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Handle a flow started by a user."""
         if user_input:
             self.user_input = user_input
             await self.async_set_unique_id(user_input[CONF_CLIENT_ID])
             self._abort_if_unique_id_configured()
-
-            self.config = user_input
 
             OAuth2FlowHandler.async_register_implementation(
                 self.hass,
@@ -46,9 +46,11 @@ class OAuth2FlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
 
             return await self.async_step_pick_implementation()
 
+        # Home Assistant replaces voluptuous by probatio, which has the same API, but
+        # older versions only have voluptuous.
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
+            data_schema=vol.Schema(  # type: ignore[arg-type]
                 {
                     vol.Required(CONF_CLIENT_ID): str,
                     vol.Optional(CONF_CLIENT_SECRET): str,
