@@ -10,6 +10,7 @@ from .const import DOMAIN
 from .exception import TraktException
 
 CACHE_EXPIRATION = 480  # 8 minutes
+LONG_CACHE_EXPIRATION = 3600  # 1 hour
 
 
 def update_domain_data(hass, key, content):
@@ -76,17 +77,20 @@ def cache_insert(cache: Dict[str, Any], key: str, value: Any) -> None:
     cache[key_time] = time.time()
 
 
-def cache_retrieve(cache: Dict[str, Any], key: str) -> Optional[Any]:
+def cache_retrieve(
+    cache: Dict[str, Any], key: str, expiration: int = CACHE_EXPIRATION
+) -> Optional[Any]:
     """
     Retrieve a value from a cache.
 
     :param cache: The cache representation
     :param key: The key of the cache
+    :param expiration: The number of seconds during which the value is valid
     :return: The value if it exists and is not expired
     """
     key_time = f"{key}_time"
     if key in cache:
-        if time.time() - cache[key_time] <= CACHE_EXPIRATION:
+        if time.time() - cache[key_time] <= expiration:
             return cache[key]
         else:
             cache.pop(key, None)
@@ -94,6 +98,23 @@ def cache_retrieve(cache: Dict[str, Any], key: str) -> Optional[Any]:
             return None
     else:
         return None
+
+
+def cache_prune(cache: Dict[str, Any]) -> None:
+    """
+    Remove the values that are too old to be retrieved, whatever their expiration.
+
+    :param cache: The cache representation
+    """
+    oldest_time = time.time() - LONG_CACHE_EXPIRATION
+    expired_keys = [
+        key
+        for key in cache
+        if f"{key}_time" in cache and cache[f"{key}_time"] < oldest_time
+    ]
+    for key in expired_keys:
+        cache.pop(key)
+        cache.pop(f"{key}_time")
 
 
 def extract_value_from(data: Dict[str, Any], path: List[str]) -> Any:
