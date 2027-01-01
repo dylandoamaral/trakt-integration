@@ -14,7 +14,7 @@ LOGGER = logging.getLogger(__name__)
 BUILT_IN_LISTS = ["watchlist", "favorites"]
 
 # Sort options relying on values that TMDB can change or provide
-TMDB_SORT_OPTIONS = ["rating", "runtime", "released"]
+TMDB_SORT_OPTIONS = ["runtime", "released"]
 
 
 async def fetch_lists(

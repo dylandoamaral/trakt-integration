@@ -26,7 +26,12 @@ TMDB_IMAGES = "https://image.tmdb.org/t/p/w500"
 UNKNOWN_RELEASE_DATE = datetime.min.replace(tzinfo=UTC)
 
 # Sort options that are named differently from the media attribute they rely on
-SORT_BY_ATTRIBUTES = {"added": "listed_at", "title": "name"}
+SORT_BY_ATTRIBUTES = {
+    "added": "listed_at",
+    "title": "name",
+    # Known without requesting TMDB, unlike the rating displayed by default
+    "rating": "rating_trakt",
+}
 
 
 @dataclass

@@ -241,6 +241,8 @@ trakt_tv:
         max_medias: 20
         # How to sort the list of movies.
         # Options: "released", "title", "added", "rating"
+        # "rating" is the average rating of the Trakt users, it can differ from
+        # the rating displayed by the card, which comes from TMDB.
         # Default: "released"
         sort_by: released
         # The sort order.
@@ -283,7 +285,8 @@ There are four parameters for each sensor:
 - `media_type` _OPTIONAL_ can be used to filter the media type within the list, possible values are `show`, `movie`, `episode`. Default is blank, which will show all media types
 - `max_medias` _OPTIONAL_ should be a positive number for how many items to grab. Default is `3`
 - `sort_by` _OPTIONAL_ should be a string for how to sort the list. Default is `rank`. Possible values are:
-  - `rating`, `rating_trakt`, `rank`, `runtime`, `released`, `listed_at`
+  - `rating` (average rating of the Trakt users), `rank`, `runtime`, `released`, `listed_at`
+  - `rating_trakt` is deprecated and will be removed after 2027-07-01, use `rating` which does the same
 - `sort_order` _OPTIONAL_ should be a string for the sort order. Possible values are `asc`, `desc`. Default is `asc`
 
 ###### Lists Example
@@ -299,7 +302,7 @@ trakt_tv:
       - friendly_name: "2024 Academy Awards"
         list_id: 26885014
         max_medias: 5
-        sort_by: rating_trakt # Sort by Trakt user rating instead of list rank
+        sort_by: rating # Sort by the average rating of the Trakt users instead of list rank
         sort_order: desc
       - friendly_name: "Star Trek Movies"
         list_id: 967660

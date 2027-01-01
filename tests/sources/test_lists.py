@@ -80,7 +80,7 @@ async def test_unsupported_items_and_empty_lists_are_skipped() -> None:
     [
         ("rank", "asc", [1, 2]),
         ("rank", "desc", [5, 4]),
-        ("rating_trakt", "desc", [3, 1]),
+        ("rating", "desc", [3, 1]),
         ("listed_at", "asc", [5, 4]),
     ],
 )
@@ -119,7 +119,6 @@ async def test_tmdb_is_only_requested_for_displayed_medias(
 @pytest.mark.parametrize(
     ("sort_by", "tmdb_key", "values"),
     [
-        ("rating", "vote_average", [5, 7, 9]),
         ("runtime", "runtime", [90, 100, 120]),
         ("released", "release_date", ["2020-01-01", "2021-01-01", "2022-01-01"]),
     ],

@@ -1,10 +1,11 @@
 """Validation of the YAML configuration."""
 
+import logging
 from typing import Any
 from zoneinfo import available_timezones
 
 from homeassistant.helpers import config_validation as cv
-from voluptuous import ALLOW_EXTRA, PREVENT_EXTRA, In, Required, Schema
+from voluptuous import ALLOW_EXTRA, PREVENT_EXTRA, All, In, Required, Schema
 
 from .const import (
     DOMAIN,
@@ -14,6 +15,8 @@ from .const import (
     SORT_HOW_OPTIONS,
 )
 from .models.kind import BASIC_KINDS, NEXT_TO_WATCH_KINDS, UPCOMING_KINDS
+
+LOGGER = logging.getLogger(__name__)
 
 
 def dictionary_to_schema(
@@ -135,6 +138,22 @@ def collection_schema() -> dict[str, Any]:
     }
 
 
+def replace_deprecated_sort(sort_by: Any) -> Any:
+    """
+    Replace the sort option rating_trakt, which does the same as rating.
+
+    NOTE: Deprecated since 2027-01-01, remove this function from 2027-07-01.
+    """
+    if sort_by != "rating_trakt":
+        return sort_by
+
+    LOGGER.warning(
+        "The sort option rating_trakt of the lists is deprecated and will be removed "
+        "after 2027-07-01, replace it by rating which does the same"
+    )
+    return "rating"
+
+
 def lists_schema() -> dict[Required, Any]:
     """Schema for a list sensor."""
     return {
@@ -143,7 +162,9 @@ def lists_schema() -> dict[Required, Any]:
         Required("max_medias", default=3): cv.positive_int,
         Required("private_list", default=False): cv.boolean,
         Required("media_type", default=""): cv.string,
-        Required("sort_by", default="rank"): In(SORT_BY_OPTIONS),
+        Required("sort_by", default="rank"): All(
+            replace_deprecated_sort, In(SORT_BY_OPTIONS)
+        ),
         Required("sort_order", default="asc"): In(SORT_HOW_OPTIONS),
     }
 

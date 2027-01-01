@@ -68,6 +68,36 @@ async def test_watchlist_keeps_the_first_medias_once_sorted() -> None:
     assert await watchlist_titles("movie", "added", "desc", max_medias=1) == ["Beta"]
 
 
+@pytest.mark.parametrize("identifier", ["movie", "show"])
+@pytest.mark.parametrize(
+    ("sort_order", "expected"), [("desc", [2, 4]), ("asc", [1, 4])]
+)
+async def test_sort_by_rating_selects_among_the_whole_watchlist(
+    identifier: str, sort_order: str, expected: list[int]
+) -> None:
+    ratings = {1: 5.0, 2: 9.0, 3: None, 4: 7.0}
+    items = [
+        {identifier: build_media(trakt_id, rating=rating)}
+        for trakt_id, rating in ratings.items()
+    ]
+    trakt = FakeTrakt({f"users/me/watchlist/{identifier}s/released": items})
+    options = {
+        "only_released": False,
+        "only_unwatched": False,
+        "max_medias": 2,
+        "sort_by": "rating",
+        "sort_order": sort_order,
+    }
+
+    watchlist = await fetch_watchlist(
+        build_client(trakt), build_configuration({"watchlist": {identifier: options}})
+    )
+
+    assert [media.ids.trakt for media in watchlist[identifier]] == expected
+    # Only the displayed medias are requested to TMDB
+    assert {int(path.split("/")[1]) for path in trakt.tmdb.paths} == set(expected)
+
+
 async def test_only_unwatched_uses_every_page() -> None:
     options = {"only_released": False, "max_medias": 500}
     answers = {}
