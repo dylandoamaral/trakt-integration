@@ -11,6 +11,7 @@ A Home Assistant custom integration (domain `trakt_tv`, distributed through HACS
 - Keep code clear for human
 - Type hints required on all functions
 - Use conventional commit for PR title and commits
+- When you find a unrelated issue then open an issue in GitHub otherwise fix it
 
 ## Commands
 
