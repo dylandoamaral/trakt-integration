@@ -26,7 +26,7 @@ async def fetch_anticipated(
         medias = [
             kind.value.model.from_trakt(media[identifier]) for media in raw_medias or []
         ]
-        await complete_medias(medias, configuration.language)
+        await complete_medias(medias, client.tmdb, configuration.language)
         return medias
 
     medias = await gather(*(fetch_kind(kind) for kind in kinds))

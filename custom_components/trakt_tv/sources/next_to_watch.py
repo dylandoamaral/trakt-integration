@@ -55,7 +55,7 @@ async def fetch_next_to_watch(
             and (kind == TraktKind.NEXT_TO_WATCH_UPCOMING or not raw_show["finished"])
         ]
         medias: list[Media] = [show for show in shows if _is_displayed(show, kind, now)]
-        await complete_medias(medias, configuration.language)
+        await complete_medias(medias, client.tmdb, configuration.language)
         return medias
 
     medias = await gather(*(complete_kind(kind) for kind in kinds))
@@ -138,11 +138,16 @@ async def _add_next_episode(
     if exclude_finished and is_finished:
         return None
 
+    # Trakt returns null when no other episode is known, e.g. when the show has ended
+    next_episode = extract_value_from(progress, ["next_episode"])
+    if next_episode is None:
+        return None
+
     episode = await _fetch_episode(
         client,
         trakt_id,
-        extract_value_from(progress, ["next_episode", "season"]),
-        extract_value_from(progress, ["next_episode", "number"]),
+        extract_value_from(next_episode, ["season"]),
+        extract_value_from(next_episode, ["number"]),
     )
 
     res = {**show, "episode": episode, "finished": is_finished}
