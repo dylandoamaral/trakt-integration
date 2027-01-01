@@ -111,6 +111,7 @@ By default, this integration does not create any sensors.
 The settings that you include in the `configuration.yaml` file determines which sensors are created.
 This keeps you from having useless sensors that you don't need, such as the DVD sensor which will likely not fetch anything from the Trakt API,
 but you can still use it if you want to.
+If Trakt answers that a calendar does not exist (404), its sensor stays empty, a warning is logged and the other sensors keep working.
 
 ##### Upcoming sensors
 

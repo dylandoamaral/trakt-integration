@@ -48,6 +48,7 @@ class FakeTrakt:
         self.answers = answers or {}
         self.max_page_size = max_page_size
         self.rate_limited_paths: tuple[str, ...] = ()
+        self.not_found_paths: tuple[str, ...] = ()
         self.status = 200
         self.urls: list[str] = []
         self.headers: list[dict[str, str]] = []
@@ -69,6 +70,9 @@ class FakeTrakt:
             return FakeResponse("error", status=self.status)
         if self.rate_limited_paths and parts.path.startswith(self.rate_limited_paths):
             return FakeResponse("slow down", {"Retry-After": "300"}, status=429)
+
+        if self.not_found_paths and parts.path.startswith(self.not_found_paths):
+            return FakeResponse("not found", status=404)
 
         answer = self.answers.get(parts.path, [])
         if not isinstance(answer, list) or "page" not in query:

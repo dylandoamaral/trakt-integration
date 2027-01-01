@@ -1,7 +1,13 @@
 from typing import Any
 
+import pytest
 from freezegun import freeze_time
 
+from custom_components.trakt_tv.exception import (
+    TraktException,
+    TraktRateLimitException,
+)
+from custom_components.trakt_tv.sources import fetch_data
 from custom_components.trakt_tv.sources.calendar import (
     fetch_all_upcoming,
     fetch_calendar,
@@ -65,3 +71,39 @@ async def test_all_upcoming_uses_the_calendar_of_everyone() -> None:
 
     assert upcoming == {"new_show": []}
     assert trakt.urls == ["calendars/all/shows/new/2026-01-09/30"]
+
+
+@freeze_time("2026-01-10")
+@pytest.mark.parametrize(
+    ("source", "root"), [("upcoming", "my"), ("all_upcoming", "all")]
+)
+async def test_missing_calendar_does_not_break_the_other_sensors(
+    source: str, root: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    trakt = FakeTrakt(
+        {f"calendars/{root}/movies/2026-01-09/30": [movie(1, "2026-01-12")]}
+    )
+    trakt.not_found_paths = (f"calendars/{root}/dvd/",)
+    sensors: dict[str, Any] = {source: {"dvd": {}, "movie": {}}}
+
+    data = await fetch_data(build_client(trakt), build_configuration(sensors))
+
+    assert data.medias[source]["dvd"] == []
+    assert [media.ids.trakt for media in data.medias[source]["movie"]] == [1]
+    assert f"Skipping calendar {root}/dvd" in caplog.text
+
+
+async def test_rate_limited_calendar_fails_the_refresh() -> None:
+    trakt = FakeTrakt()
+    trakt.rate_limited_paths = ("calendars/my/dvd/",)
+
+    with pytest.raises(TraktRateLimitException):
+        await fetch_calendar(build_client(trakt), "my", "dvd", "2026-01-01", 33)
+
+
+async def test_unavailable_calendar_fails_the_refresh() -> None:
+    trakt = FakeTrakt()
+    trakt.status = 503
+
+    with pytest.raises(TraktException, match="HTTP 503"):
+        await fetch_calendar(build_client(trakt), "my", "dvd", "2026-01-01", 33)
