@@ -9,7 +9,7 @@ from custom_components.trakt_tv.models.media import (
     sort_medias,
 )
 
-from ..fake_trakt import build_media
+from ..fake_trakt import FakeTrakt, build_client, build_media
 
 IDS = Identifiers(1, None, None, None, None)
 
@@ -31,7 +31,7 @@ def test_medias_without_value_are_last(sort_order: str, expected: list[str]) -> 
 async def test_movie_is_completed_by_tmdb() -> None:
     movie = Movie.from_trakt(build_media(1, rating=7.5))
 
-    await movie.get_more_information("en")
+    await movie.get_more_information(build_client(FakeTrakt()).tmdb, "en")
 
     assert movie.to_homeassistant() == {
         "title": "Title 1",

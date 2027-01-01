@@ -7,12 +7,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Self
 
-from ..api.tmdb import (
-    get_movie_data,
-    get_movie_trailer,
-    get_show_data,
-    get_show_trailer,
-)
+from ..api.tmdb import TmdbClient
 from ..utils import parse_utc_date
 
 # Template read by the upcoming media card, expected before the medias
@@ -80,10 +75,11 @@ class Media(ABC):
         """Create a model from trakt api."""
 
     @abstractmethod
-    async def get_more_information(self, language: str) -> None:
+    async def get_more_information(self, tmdb: TmdbClient, language: str) -> None:
         """
         Complete the media with the information of TMDB.
 
+        :param tmdb: The client of TMDB
         :param language: The favorite language of the user
         """
 
@@ -150,11 +146,11 @@ class Movie(Media):
             rating_trakt=movie.get("rating"),
         )
 
-    async def get_more_information(self, language: str) -> None:
+    async def get_more_information(self, tmdb: TmdbClient, language: str) -> None:
         """Complete the movie with the information of TMDB."""
         data, trailer = await gather(
-            get_movie_data(self.ids.tmdb, language),
-            get_movie_trailer(self.ids.tmdb, language),
+            tmdb.get_movie_data(self.ids.tmdb, language),
+            tmdb.get_movie_trailer(self.ids.tmdb, language),
         )
         self._add_tmdb_information(data, trailer)
 
@@ -221,11 +217,11 @@ class Show(Media):
             last_activity_date=parse_utc_date(data.get("last_watched_at")),
         )
 
-    async def get_more_information(self, language: str) -> None:
+    async def get_more_information(self, tmdb: TmdbClient, language: str) -> None:
         """Complete the show with the information of TMDB."""
         data, trailer = await gather(
-            get_show_data(self.ids.tmdb, language),
-            get_show_trailer(self.ids.tmdb, language),
+            tmdb.get_show_data(self.ids.tmdb, language),
+            tmdb.get_show_trailer(self.ids.tmdb, language),
         )
         self._add_tmdb_information(data, trailer)
 
@@ -286,6 +282,8 @@ def sort_medias(
     return sorted(sortable, key=sort_key, reverse=sort_order == "desc") + unsortable
 
 
-async def complete_medias(medias: Iterable[Media], language: str) -> None:
+async def complete_medias(
+    medias: Iterable[Media], tmdb: TmdbClient, language: str
+) -> None:
     """Complete every media with the information of TMDB."""
-    await gather(*(media.get_more_information(language) for media in medias))
+    await gather(*(media.get_more_information(tmdb, language) for media in medias))
