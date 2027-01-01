@@ -80,3 +80,24 @@ def test_collection_schema_rejects_watchlist_options(option: str) -> None:
 
     with pytest.raises(vol.MultipleInvalid):
         schema({"movie": {option: True}})
+
+
+@pytest.mark.parametrize(
+    ("sort_by", "is_deprecated"), [("rating_trakt", True), ("rating", False)]
+)
+def test_deprecated_sort_of_the_lists_is_replaced(
+    sort_by: str, is_deprecated: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    options = {"list_id": "1", "friendly_name": "List", "sort_by": sort_by}
+
+    lists = build_configuration({"lists": [options]}).get_options("lists")
+
+    assert lists["List"]["sort_by"] == "rating"
+    assert ("rating_trakt of the lists is deprecated" in caplog.text) == is_deprecated
+
+
+def test_unknown_sort_of_the_lists_is_rejected() -> None:
+    options = {"list_id": "1", "friendly_name": "List", "sort_by": "unknown"}
+
+    with pytest.raises(vol.MultipleInvalid):
+        build_configuration({"lists": [options]})

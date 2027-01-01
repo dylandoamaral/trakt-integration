@@ -285,6 +285,7 @@ There are four parameters for each sensor:
 - `max_medias` _OPTIONAL_ should be a positive number for how many items to grab. Default is `3`
 - `sort_by` _OPTIONAL_ should be a string for how to sort the list. Default is `rank`. Possible values are:
   - `rating` (average rating of the Trakt users), `rank`, `runtime`, `released`, `listed_at`
+  - `rating_trakt` is deprecated and will be removed after 2027-07-01, use `rating` which does the same
 - `sort_order` _OPTIONAL_ should be a string for the sort order. Possible values are `asc`, `desc`. Default is `asc`
 
 ###### Lists Example
