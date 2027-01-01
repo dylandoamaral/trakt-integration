@@ -1,7 +1,7 @@
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
+from typing import Any
 
 import pytest
 
@@ -16,6 +16,7 @@ from custom_components.trakt_tv.models.media import (
 from ..fake_trakt import FakeTrakt, build_client, build_media
 
 IDS = Identifiers(1, None, None, None, None)
+TMDB_IDS = Identifiers(1, None, None, None, 1)
 
 
 @pytest.mark.parametrize(
@@ -59,6 +60,34 @@ async def test_movie_is_completed_by_tmdb() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("model", "path", "answer"),
+    [
+        (Movie, "movie/1", {"title": "Titre"}),
+        # TMDB names the title of the shows differently
+        (Show, "tv/1", {"name": "Titre"}),
+    ],
+)
+async def test_title_is_translated_by_tmdb(
+    model: type[Media], path: str, answer: dict[str, Any]
+) -> None:
+    media = model.from_trakt(build_media(1))
+    trakt = FakeTrakt()
+    trakt.tmdb.answers[path] = answer
+
+    await media.get_more_information(build_client(trakt).tmdb, "fr")
+
+    assert media.to_homeassistant()["title"] == "Titre"
+
+
+async def test_title_of_trakt_is_kept_without_tmdb_title() -> None:
+    show = Show.from_trakt(build_media(1))
+
+    await show.get_more_information(build_client(FakeTrakt()).tmdb, "fr")
+
+    assert show.to_homeassistant()["title"] == "Title 1"
+
+
 def movie_airdate(movie: Movie) -> str:
     assert movie.released is not None
     return movie.released.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -100,17 +129,20 @@ def machine_timezone(
 
 @pytest.mark.usefixtures("machine_timezone")
 async def test_release_dates_of_tmdb_are_comparable() -> None:
-    movie = Movie(name="Movie", ids=IDS)
-    show = Show(name="Show", ids=IDS)
+    tmdb = build_client(FakeTrakt()).tmdb
+    movie = Movie(name="Movie", ids=TMDB_IDS)
+    show = Show(name="Show", ids=TMDB_IDS)
     later_show = Show(
-        name="Later show", ids=IDS, released=datetime(2026, 1, 1, tzinfo=UTC)
+        name="Later show", ids=TMDB_IDS, released=datetime(2026, 1, 1, tzinfo=UTC)
     )
     medias: list[Media] = [later_show, show, movie]
 
     for media in medias:
-        await media.get_more_information("en")
+        await media.get_more_information(tmdb, "en")
 
     # TMDB gives the same day for both, which has to be the same instant
+    assert movie.released is not None
+    assert movie.released.year >= 2019
     assert movie.released == show.released
     assert sort_medias(medias, "released")[-1] is later_show
 
@@ -118,14 +150,18 @@ async def test_release_dates_of_tmdb_are_comparable() -> None:
 @pytest.mark.usefixtures("machine_timezone")
 async def test_medias_without_release_date_are_comparable() -> None:
     dated = Movie(name="Dated", ids=IDS, released=datetime(2026, 1, 1, tzinfo=UTC))
-    undated: list[Media] = [Movie(name="Movie", ids=IDS), Show(name="Show", ids=IDS)]
+    undated: list[Media] = [
+        Movie(name="Movie", ids=TMDB_IDS),
+        Show(name="Show", ids=TMDB_IDS),
+    ]
+    trakt = FakeTrakt()
+    trakt.tmdb.answers = {
+        "movie/1": {"release_date": ""},
+        "tv/1": {"first_air_date": None},
+    }
 
-    with patch(
-        "custom_components.trakt_tv.api.tmdb.get_media_data",
-        AsyncMock(return_value={"release_date": "", "first_air_date": None}),
-    ):
-        for media in undated:
-            await media.get_more_information("en")
+    for media in undated:
+        await media.get_more_information(build_client(trakt).tmdb, "en")
 
     assert sort_medias([dated, *undated], "released") == [*undated, dated]
     for media in undated:

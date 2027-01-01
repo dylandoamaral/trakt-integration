@@ -92,7 +92,8 @@ class Media(ABC):
 
     def _add_tmdb_information(self, data: dict[str, Any], trailer: str | None) -> None:
         """Add the information that TMDB returns for both movies and shows."""
-        if title := data.get("title"):
+        # TMDB returns the title of the shows in "name"
+        if title := data.get("title") or data.get("name"):
             self.name = title
         if trailer:
             self.trailer = trailer
