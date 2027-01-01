@@ -1,7 +1,6 @@
 """Typed access to the YAML configuration, already validated by the schema."""
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -21,8 +20,7 @@ class Configuration:
     @property
     def timezone(self) -> ZoneInfo:
         """Return the timezone used to know if a media is released."""
-        timezone = self.conf.get("timezone") or datetime.now().astimezone().tzname()
-        return ZoneInfo(timezone or "UTC")
+        return ZoneInfo(self.conf.get("timezone", "UTC"))
 
     def source_exists(self, source: str) -> bool:
         """Return whether at least one sensor of this source is configured."""

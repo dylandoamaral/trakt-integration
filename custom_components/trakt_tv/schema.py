@@ -1,8 +1,7 @@
 """Validation of the YAML configuration."""
 
-from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo, available_timezones
+from zoneinfo import available_timezones
 
 from homeassistant.helpers import config_validation as cv
 from voluptuous import ALLOW_EXTRA, PREVENT_EXTRA, In, Required, Schema
@@ -33,13 +32,11 @@ def dictionary_to_schema(
 
 def domain_schema() -> dict[str, Any]:
     """Schema of the integration."""
-    timezone_default = datetime.now(ZoneInfo("UTC")).astimezone().tzname()
-
     return {
         DOMAIN: {
             "sensors": sensors_schema(),
             Required("language", default="en"): In(LANGUAGE_CODES),
-            Required("timezone", default=timezone_default): In(available_timezones()),
+            Required("timezone", default="UTC"): In(available_timezones()),
         }
     }
 
