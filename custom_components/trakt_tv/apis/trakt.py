@@ -721,7 +721,9 @@ class TraktApi:
             return {}
 
         medias = [
-            TraktKind.MOVIE.value.model.from_trakt(media["movie"])
+            TraktKind.MOVIE.value.model.from_trakt(
+                {**media["movie"], "listed_at": media.get("listed_at")}
+            )
             for media in raw_medias
         ]
 
@@ -761,11 +763,8 @@ class TraktApi:
                 media for media in medias if media.released and media.released <= now
             ]
 
-        # Manual sorting for "rating" or applying sort_order for API-sorted results
-        if sort_by == "rating":
-            medias.sort(key=lambda m: m.rating or 0, reverse=(sort_order == "desc"))
-        elif sort_order == "desc":
-            medias.reverse()
+        # Sort before slicing to keep the medias that come first for the user
+        medias = Medias(medias).sorted_items(sort_by, sort_order)
 
         # Slicing to max_medias
         max_medias = configuration.get_watchlist_max_medias(identifier)
@@ -794,7 +793,10 @@ class TraktApi:
             return {}
 
         medias = [
-            TraktKind.SHOW.value.model.from_trakt(media["show"]) for media in raw_medias
+            TraktKind.SHOW.value.model.from_trakt(
+                {**media["show"], "listed_at": media.get("listed_at")}
+            )
+            for media in raw_medias
         ]
 
         # Filtering for "only_unwatched"
@@ -835,11 +837,8 @@ class TraktApi:
                 media for media in medias if media.released and media.released <= now
             ]
 
-        # Manual sorting for "rating" or applying sort_order for API-sorted results
-        if sort_by == "rating":
-            medias.sort(key=lambda m: m.rating or 0, reverse=(sort_order == "desc"))
-        elif sort_order == "desc":
-            medias.reverse()
+        # Sort before slicing to keep the medias that come first for the user
+        medias = Medias(medias).sorted_items(sort_by, sort_order)
 
         # Slicing to max_medias
         max_medias = configuration.get_watchlist_max_medias(identifier)
