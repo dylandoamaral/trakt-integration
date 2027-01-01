@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Part of the version to bump
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  MANIFEST: custom_components/trakt_tv/manifest.json
+
+jobs:
+  release:
+    name: Release a new version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Bump version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          current=$(jq -r .version "$MANIFEST")
+          IFS=. read -r major minor patch <<< "$current"
+
+          case "$BUMP" in
+            major) next="$((major + 1)).0.0" ;;
+            minor) next="$major.$((minor + 1)).0" ;;
+            patch) next="$major.$minor.$((patch + 1))" ;;
+          esac
+
+          sed -i -E "s|\"version\": \".*\"|\"version\": \"$next\"|" "$MANIFEST"
+          echo "Bumping from $current to $next"
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+
+      # The main branch is protected, so the bump has to go through a pull request.
+      - name: Merge version bump
+        id: merge
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          branch="release/v$VERSION"
+          title="chore(release): prepare for v$VERSION"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "$title" "$MANIFEST"
+          git push origin "$branch"
+
+          gh pr create --base main --head "$branch" --title "$title" --body "Bump version to $VERSION."
+
+          # GitHub may need a few seconds before the pull request becomes mergeable.
+          for _ in {1..5}; do
+            sleep 5
+            gh pr merge "$branch" --squash --subject "$title" --body "" && break
+          done
+
+          sha=$(gh pr view "$branch" --json mergeCommit --jq '.mergeCommit.oid // empty')
+          if [ -z "$sha" ]; then
+            echo "::error::Unable to merge the pull request for v$VERSION"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          git push origin --delete "$branch"
+
+      - name: Create tag and release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ steps.merge.outputs.sha }}
+        run: |
+          gh release create "v$VERSION" \
+            --target "$SHA" \
+            --title "${GITHUB_REPOSITORY#*/} $VERSION" \
+            --generate-notes
