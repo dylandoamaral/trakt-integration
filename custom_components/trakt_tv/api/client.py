@@ -15,6 +15,7 @@ from ..const import API_HOST
 from ..exception import TraktException, TraktRateLimitException
 from ..utils import deserialize_json
 from .cache import Cache
+from .tmdb import TmdbClient
 
 LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ class ClientState:
     """What has to survive when Home Assistant sets up an account again."""
 
     cache: Cache = field(default_factory=Cache)
+    tmdb_cache: Cache = field(default_factory=Cache)
     rate_limited_until: float = 0
 
 
@@ -57,6 +59,7 @@ class TraktClient:
         self.oauth_session = oauth_session
         self.client_id = client_id
         self.state = state
+        self.tmdb = TmdbClient(web_session, state.tmdb_cache)
         self.show_semaphore = Semaphore(MAX_CONCURRENT_SHOWS)
 
     @property

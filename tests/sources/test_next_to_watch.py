@@ -68,13 +68,36 @@ async def test_excluded_and_finished_shows_are_skipped() -> None:
     assert trakt_ids(watched) == [3]
 
 
-async def test_invalid_show_does_not_hide_the_others() -> None:
+@pytest.mark.parametrize("exclude_finished", [True, False])
+@pytest.mark.parametrize("completed", [1, 2])
+async def test_shows_without_next_episode_are_skipped_silently(
+    completed: int, exclude_finished: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    trakt = build_trakt(2)
+    trakt.answers["shows/1/progress/watched"] = {
+        "aired": 2,
+        "completed": completed,
+        "next_episode": None,
+    }
+
+    watched = await fetch_watched(
+        build_client(trakt), [], exclude_finished=exclude_finished
+    )
+
+    assert trakt_ids(watched) == [2]
+    assert "can't be extracted" not in caplog.text
+
+
+async def test_invalid_show_does_not_hide_the_others(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     trakt = build_trakt(2)
     trakt.answers["shows/1/progress/watched"] = {"aired": 2, "completed": 1}
 
     watched = await fetch_watched(build_client(trakt), [], exclude_finished=True)
 
     assert trakt_ids(watched) == [2]
+    assert "Show slug-1 can't be extracted" in caplog.text
 
 
 @freeze_time("2026-01-10")

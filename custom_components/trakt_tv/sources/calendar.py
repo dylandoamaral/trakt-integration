@@ -71,7 +71,7 @@ async def _fetch_calendars(
             )
             if media.released and media.released >= now
         ]
-        await complete_medias(medias, configuration.language)
+        await complete_medias(medias, client.tmdb, configuration.language)
         return medias
 
     medias = await gather(*(fetch_kind(kind) for kind in kinds))

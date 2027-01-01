@@ -63,7 +63,7 @@ async def _fetch_kind(
     # Otherwise, only complete the displayed medias to send fewer requests.
     is_sorted_by_rating = sort_by == "rating"
     if is_sorted_by_rating:
-        await complete_medias(medias, configuration.language)
+        await complete_medias(medias, client.tmdb, configuration.language)
 
     # Sort before slicing to keep the medias that come first for the user
     medias = sort_medias(medias, sort_by, options["sort_order"])[
@@ -71,7 +71,7 @@ async def _fetch_kind(
     ]
 
     if not is_sorted_by_rating:
-        await complete_medias(medias, configuration.language)
+        await complete_medias(medias, client.tmdb, configuration.language)
     return medias
 
 

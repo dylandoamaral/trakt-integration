@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 
+from custom_components.trakt_tv.api.tmdb import TmdbClient
 from custom_components.trakt_tv.models.media import Media, Movie, Show
 from custom_components.trakt_tv.sources.watchlist import fetch_watchlist
 
@@ -75,7 +76,9 @@ def completed_ids(monkeypatch: pytest.MonkeyPatch) -> list[int | None]:
     ratings = {1: 5.0, 2: 9.0, 3: None, 4: 7.0}
     ids: list[int | None] = []
 
-    async def get_more_information(media: Media, language: str) -> None:
+    async def get_more_information(
+        media: Media, tmdb: TmdbClient, language: str
+    ) -> None:
         ids.append(media.ids.tmdb)
         media.rating = ratings[media.ids.tmdb or 0]
 
