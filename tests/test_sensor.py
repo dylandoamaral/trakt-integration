@@ -153,3 +153,17 @@ async def test_only_the_configured_stats_are_created_and_updated(
     state = hass.states.get("sensor.trakt_stats_movies_plays")
     assert state is not None
     assert state.state == "6"
+
+
+async def test_list_mixing_movies_and_shows_sorted_by_released(
+    hass: HomeAssistant, trakt: FakeTrakt, setup_account: SetupAccount
+) -> None:
+    trakt.answers["lists/1/items"] = [
+        {"type": "movie", "movie": build_media(1)},
+        {"type": "show", "show": build_media(2)},
+    ]
+    options = {"list_id": "1", "friendly_name": "Mixed", "sort_by": "released"}
+
+    await setup_account({"lists": [options]})
+
+    assert get_titles(hass, "sensor.trakt_list_mixed") == ["Title 1", "Title 2"]

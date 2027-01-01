@@ -44,6 +44,7 @@ def test_empty_configuration() -> None:
     configuration = Configuration({})
 
     assert configuration.language == "en"
+    assert configuration.timezone == ZoneInfo("UTC")
     assert not configuration.source_exists("upcoming")
     assert configuration.get_options("lists") == {}
     assert not configuration.is_stat_enabled("movies_plays")
