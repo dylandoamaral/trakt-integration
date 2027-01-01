@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -59,32 +58,29 @@ async def test_movie_is_completed_by_tmdb() -> None:
 
 
 @pytest.mark.parametrize(
-    ("model", "function", "answer"),
+    ("model", "path", "answer"),
     [
-        (Movie, "get_movie_data", {"title": "Titre"}),
+        (Movie, "movie/1", {"title": "Titre"}),
         # TMDB names the title of the shows differently
-        (Show, "get_show_data", {"name": "Titre"}),
+        (Show, "tv/1", {"name": "Titre"}),
     ],
 )
 async def test_title_is_translated_by_tmdb(
-    model: type[Media], function: str, answer: dict[str, Any]
+    model: type[Media], path: str, answer: dict[str, Any]
 ) -> None:
     media = model.from_trakt(build_media(1))
+    trakt = FakeTrakt()
+    trakt.tmdb.answers[path] = answer
 
-    with patch(
-        f"custom_components.trakt_tv.models.media.{function}",
-        AsyncMock(return_value=answer),
-    ) as get_data:
-        await media.get_more_information("fr")
+    await media.get_more_information(build_client(trakt).tmdb, "fr")
 
-    get_data.assert_awaited_once_with(1, "fr")
     assert media.to_homeassistant()["title"] == "Titre"
 
 
 async def test_title_of_trakt_is_kept_without_tmdb_title() -> None:
     show = Show.from_trakt(build_media(1))
 
-    await show.get_more_information("fr")
+    await show.get_more_information(build_client(FakeTrakt()).tmdb, "fr")
 
     assert show.to_homeassistant()["title"] == "Title 1"
 
