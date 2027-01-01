@@ -126,11 +126,16 @@ async def _add_next_episode(
     if exclude_finished and is_finished:
         return None
 
+    # Trakt returns null when no other episode is known, e.g. when the show has ended
+    next_episode = extract_value_from(progress, ["next_episode"])
+    if next_episode is None:
+        return None
+
     episode = await _fetch_episode(
         client,
         trakt_id,
-        extract_value_from(progress, ["next_episode", "season"]),
-        extract_value_from(progress, ["next_episode", "number"]),
+        extract_value_from(next_episode, ["season"]),
+        extract_value_from(next_episode, ["number"]),
     )
 
     res = {**show, "episode": episode}
