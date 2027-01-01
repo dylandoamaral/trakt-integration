@@ -22,6 +22,10 @@ first_item = {
 }
 
 
+# Sort options that are named differently from the media attribute they rely on
+SORT_BY_ATTRIBUTES = {"added": "listed_at", "title": "name"}
+
+
 @dataclass
 class Identifiers:
     trakt: Optional[int]
@@ -326,19 +330,37 @@ class Show(Media):
 class Medias:
     items: List[Media]
 
-    def to_homeassistant(self, sort_by="released", sort_order="asc") -> Dict[str, Any]:
+    def sorted_items(self, sort_by: str, sort_order: str) -> List[Media]:
+        """
+        Sort the medias, keeping the ones without a value to sort on at the end.
+
+        :param sort_by: The sort option selected by the user
+        :param sort_order: Either "asc" or "desc"
+        :return: The sorted list of medias
+        """
+        attribute = SORT_BY_ATTRIBUTES.get(sort_by, sort_by)
+
+        def sort_key(media: Media) -> Any:
+            value = getattr(media, attribute)
+            return value.casefold() if isinstance(value, str) else value
+
+        sortable = [m for m in self.items if getattr(m, attribute) is not None]
+        unsortable = [m for m in self.items if getattr(m, attribute) is None]
+
+        return sorted(sortable, key=sort_key, reverse=sort_order == "desc") + unsortable
+
+    def to_homeassistant(
+        self, sort_by: str = "released", sort_order: str = "asc"
+    ) -> List[Dict[str, Any]]:
         """
         Convert the List of medias to recommendation data.
 
         :return: The dictionary containing all necessary information for upcoming media
                  card
         """
-        medias = sorted(
-            self.items,
-            key=lambda media: getattr(media, sort_by),
-            reverse=sort_order == "desc",
-        )
-        medias = [media.to_homeassistant() for media in medias]
+        medias = [
+            media.to_homeassistant() for media in self.sorted_items(sort_by, sort_order)
+        ]
         return [first_item] + medias
 
     @staticmethod

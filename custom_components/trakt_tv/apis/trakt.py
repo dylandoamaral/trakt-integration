@@ -5,26 +5,41 @@ import logging
 from asyncio import gather, sleep, timeout
 from collections.abc import Mapping
 from datetime import datetime
+from time import time
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
-from aiohttp import ClientResponse, ClientSession
+from aiohttp import ClientError, ClientResponseError, ClientSession
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.config_entry_oauth2_flow import OAuth2Session
 
 from custom_components.trakt_tv.utils import compute_calendar_args
 
 from ..configuration import Configuration
 from ..const import API_HOST, DOMAIN
-from ..exception import TraktException
+from ..exception import TraktException, TraktRateLimitException
 from ..models.kind import BASIC_KINDS, UPCOMING_KINDS, TraktKind
 from ..models.media import Medias
-from ..utils import cache_insert, cache_retrieve, deserialize_json, extract_value_from
+from ..utils import (
+    LONG_CACHE_EXPIRATION,
+    cache_insert,
+    cache_prune,
+    cache_retrieve,
+    deserialize_json,
+    extract_value_from,
+)
 
 LOGGER = logging.getLogger(__name__)
 
+# Above this number of seconds, give up instead of waiting for the rate limit to end.
+MAX_RATE_LIMIT_WAIT = 30
+
 # Trakt caps the page size at 250 items, whatever the requested limit is.
 MAX_PAGE_SIZE = 250
+
+# Statuses of the token endpoint meaning that the refresh token is rejected for good.
+REJECTED_TOKEN_STATUSES = (400, 401)
 
 
 class TraktApi:
@@ -44,12 +59,28 @@ class TraktApi:
         self._semaphore = asyncio.Semaphore(4)
 
     def cache(self) -> Dict[str, Any]:
-        return self.hass.data[DOMAIN].get("cache", {})
+        """Return the cache, shared between the refreshes."""
+        return self.hass.data[DOMAIN].setdefault("cache", {})
 
     async def async_get_access_token(self) -> str:
-        """Return a valid access token."""
+        """
+        Return a valid access token, refreshing it if needed.
+
+        :raises ConfigEntryAuthFailed: If the user has to sign in again
+        :raises TraktException: If the refresh failed because of a temporary error
+        """
         if not self.oauth_session.valid_token:
-            await self.oauth_session.async_ensure_token_valid()
+            try:
+                await self.oauth_session.async_ensure_token_valid()
+            except ClientError as err:
+                if (
+                    isinstance(err, ClientResponseError)
+                    and err.status in REJECTED_TOKEN_STATUSES
+                ):
+                    raise ConfigEntryAuthFailed(
+                        "Trakt rejected the refresh token, please sign in again"
+                    ) from err
+                raise TraktException(f"Can't refresh the access token: {err}") from err
 
         return self.oauth_session.token["access_token"]
 
@@ -67,6 +98,15 @@ class TraktApi:
         else:
             guidance = f"Too many retries, if you find this error, please raise an issue at https://github.com/dylandoamaral/trakt-integration/issues."
             raise TraktException(f"{error} {guidance}")
+
+    def raise_if_rate_limited(self, url: str) -> None:
+        """Avoid sending a request while Trakt is asking us to wait."""
+        wait_time = self.hass.data[DOMAIN].get("rate_limited_until", 0) - time()
+        if wait_time > 0:
+            raise TraktRateLimitException(
+                f"Request to {url} skipped because of the rate limit (429), "
+                f"next request allowed in {wait_time:.0f}s."
+            )
 
     async def request(
         self, method: str, url: str, retry: int = 10, **kwargs: Any
@@ -101,6 +141,7 @@ class TraktApi:
         self, method: str, url: str, retry: int = 10, **kwargs: Any
     ) -> tuple[Any, Mapping[str, str]]:
         """Make a request and return its deserialized body with the response headers."""
+        self.raise_if_rate_limited(url)
         access_token = await self.async_get_access_token()
         client_id = self.hass.data[DOMAIN]["configuration"]["client_id"]
         headers = {
@@ -126,8 +167,9 @@ class TraktApi:
             elif response.status == 429:
                 wait_time = int(response.headers.get("Retry-After", 60))
 
-                if wait_time > 30:
-                    raise TraktException(
+                if wait_time > MAX_RATE_LIMIT_WAIT:
+                    self.hass.data[DOMAIN]["rate_limited_until"] = time() + wait_time
+                    raise TraktRateLimitException(
                         f"Rate limit (429) reached on {url}. "
                         f"Requested wait time of {wait_time}s is too long for initialization."
                     )
@@ -145,13 +187,13 @@ class TraktApi:
     async def fetch_calendar(
         self, path: str, from_date: str, nb_days: int, all_medias: bool
     ):
-        cache_key = f"user_calendar_{path}_{from_date}_{nb_days}"
+        root = "all" if all_medias else "my"
+        cache_key = f"user_calendar_{root}_{path}_{from_date}_{nb_days}"
 
         maybe_answer = cache_retrieve(self.cache(), cache_key)
         if maybe_answer is not None:
             return maybe_answer
 
-        root = "all" if all_medias else "my"
         response = await self.request(
             "get", f"calendars/{root}/{path}/{from_date}/{nb_days}"
         )
@@ -197,6 +239,8 @@ class TraktApi:
                     hidden_items = await self.get_all_pages(
                         f"users/hidden/{section}?type=show"
                     )
+                except TraktRateLimitException:
+                    raise
                 except TraktException as err:
                     LOGGER.warning("Skipping hidden section %s: %s", section, err)
                     continue
@@ -239,7 +283,9 @@ class TraktApi:
 
                     trakt_identifier = extract_value_from(ids, ["trakt"])
 
-                    raw_show_progress = await self.fetch_show_progress(trakt_identifier)
+                    raw_show_progress = await self.fetch_show_progress(
+                        trakt_identifier, self.get_show_activity(show)
+                    )
                     is_finished = self.is_show_finished(raw_show_progress)
 
                     """aired date and completed date will always be the same for next to watch tvshows if you're up-to-date"""
@@ -268,6 +314,10 @@ class TraktApi:
                 except IndexError:
                     LOGGER.warning(f"Show {identifier} doesn't contain any trakt ID")
                     return None
+                except TraktRateLimitException:
+                    # Fail the refresh to keep the previous data rather than
+                    # dropping the show from the sensor.
+                    raise
                 except TraktException as e:
                     LOGGER.warning(f"Show {identifier} can't be extracted because: {e}")
                     return None
@@ -288,17 +338,27 @@ class TraktApi:
         raw_medias = [r for r in results if r is not None]
         return raw_medias
 
-    async def fetch_show_progress(self, id: str):
+    def get_show_activity(self, show: dict[str, Any]) -> tuple[str | None, ...]:
+        """Get the dates that change when the user progress on a show changes."""
+        return tuple(
+            show.get(key) for key in ("last_watched_at", "last_updated_at", "reset_at")
+        )
+
+    async def fetch_show_progress(
+        self, id: str, activity: tuple[str | None, ...]
+    ) -> dict[str, Any]:
+        """Fetch the progress on a show, again only if the user activity changed."""
         cache_key = f"show_progress_{id}"
 
-        maybe_answer = cache_retrieve(self.cache(), cache_key)
-
+        maybe_answer = cache_retrieve(self.cache(), cache_key, LONG_CACHE_EXPIRATION)
         if maybe_answer is not None:
-            return maybe_answer
+            cached_activity, progress = maybe_answer
+            if cached_activity == activity:
+                return progress
 
         response = await self.request("get", f"shows/{id}/progress/watched")
 
-        cache_insert(self.cache(), cache_key, response)
+        cache_insert(self.cache(), cache_key, (activity, response))
 
         return response
 
@@ -307,7 +367,7 @@ class TraktApi:
     ):
         cache_key = f"show_info_{show_id}_{season_nbr}_{episode_nbr}"
 
-        maybe_answer = cache_retrieve(self.cache(), cache_key)
+        maybe_answer = cache_retrieve(self.cache(), cache_key, LONG_CACHE_EXPIRATION)
         if maybe_answer is not None:
             return maybe_answer
 
@@ -661,7 +721,9 @@ class TraktApi:
             return {}
 
         medias = [
-            TraktKind.MOVIE.value.model.from_trakt(media["movie"])
+            TraktKind.MOVIE.value.model.from_trakt(
+                {**media["movie"], "listed_at": media.get("listed_at")}
+            )
             for media in raw_medias
         ]
 
@@ -701,11 +763,8 @@ class TraktApi:
                 media for media in medias if media.released and media.released <= now
             ]
 
-        # Manual sorting for "rating" or applying sort_order for API-sorted results
-        if sort_by == "rating":
-            medias.sort(key=lambda m: m.rating or 0, reverse=(sort_order == "desc"))
-        elif sort_order == "desc":
-            medias.reverse()
+        # Sort before slicing to keep the medias that come first for the user
+        medias = Medias(medias).sorted_items(sort_by, sort_order)
 
         # Slicing to max_medias
         max_medias = configuration.get_watchlist_max_medias(identifier)
@@ -734,7 +793,10 @@ class TraktApi:
             return {}
 
         medias = [
-            TraktKind.SHOW.value.model.from_trakt(media["show"]) for media in raw_medias
+            TraktKind.SHOW.value.model.from_trakt(
+                {**media["show"], "listed_at": media.get("listed_at")}
+            )
+            for media in raw_medias
         ]
 
         # Filtering for "only_unwatched"
@@ -775,11 +837,8 @@ class TraktApi:
                 media for media in medias if media.released and media.released <= now
             ]
 
-        # Manual sorting for "rating" or applying sort_order for API-sorted results
-        if sort_by == "rating":
-            medias.sort(key=lambda m: m.rating or 0, reverse=(sort_order == "desc"))
-        elif sort_order == "desc":
-            medias.reverse()
+        # Sort before slicing to keep the medias that come first for the user
+        medias = Medias(medias).sorted_items(sort_by, sort_order)
 
         # Slicing to max_medias
         max_medias = configuration.get_watchlist_max_medias(identifier)
@@ -847,6 +906,10 @@ class TraktApi:
 
     async def retrieve_data(self):
         async with timeout(1800):
+            # Refresh the token before starting the parallel requests, otherwise each
+            # of them would retry a failing refresh.
+            await self.async_get_access_token()
+
             configuration = Configuration(data=self.hass.data)
 
             sources = []
@@ -925,6 +988,7 @@ class TraktApi:
                 coroutine_sources_data.append(source_function.get("stats")())
 
             sources_data = await gather(*coroutine_sources_data)
+            cache_prune(self.cache())
 
             return {
                 source: source_data

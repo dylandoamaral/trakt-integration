@@ -45,6 +45,9 @@ def test_collection_urls_pagination_limit_and_coordinator_data():
     hass = collection_hass(movie_max=101, show_max=101)
     api = TraktApi.__new__(TraktApi)
     api.hass = hass
+    api.oauth_session = SimpleNamespace(
+        valid_token=True, token={"access_token": "token"}
+    )
 
     responses = {
         "sync/collection/movies?extended=full&page=1&limit=100": [
@@ -81,6 +84,9 @@ def test_collection_empty_responses():
     hass = collection_hass()
     api = TraktApi.__new__(TraktApi)
     api.hass = hass
+    api.oauth_session = SimpleNamespace(
+        valid_token=True, token={"access_token": "token"}
+    )
     api.request = AsyncMock(return_value=[])
 
     coordinator = SimpleNamespace(data=asyncio.run(api.retrieve_data()))
