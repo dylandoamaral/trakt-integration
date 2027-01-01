@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from asyncio import gather
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Self
 
 from ..api.tmdb import (
@@ -26,6 +26,9 @@ FIRST_ITEM = {
 }
 
 TMDB_IMAGES = "https://image.tmdb.org/t/p/w500"
+
+# Release date of the medias without any, with a timezone to be comparable with others
+UNKNOWN_RELEASE_DATE = datetime.min.replace(tzinfo=UTC)
 
 # Sort options that are named differently from the media attribute they rely on
 SORT_BY_ATTRIBUTES = {"added": "listed_at", "title": "name"}
@@ -163,7 +166,9 @@ class Movie(Media):
         if production_companies := data.get("production_companies"):
             self.studio = production_companies[0].get("name")
         if not self.released:
-            self.released = parse_utc_date(data.get("release_date")) or datetime.min
+            self.released = (
+                parse_utc_date(data.get("release_date")) or UNKNOWN_RELEASE_DATE
+            )
 
     def to_homeassistant(self) -> dict[str, Any]:
         """Convert the movie to the format of the upcoming media card."""
@@ -232,12 +237,8 @@ class Show(Media):
         if networks := data.get("networks"):
             self.studio = networks[0].get("name")
         if not self.released:
-            # If we really can't find the release date, we set it to the minimum date
-            first_air_date = data.get("first_air_date")
             self.released = (
-                datetime.fromisoformat(first_air_date)
-                if first_air_date
-                else datetime.min
+                parse_utc_date(data.get("first_air_date")) or UNKNOWN_RELEASE_DATE
             )
 
     def to_homeassistant(self) -> dict[str, Any]:
