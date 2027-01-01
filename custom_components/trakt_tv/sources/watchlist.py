@@ -59,12 +59,19 @@ async def _fetch_kind(
         now = datetime.now(configuration.timezone)
         medias = [media for media in medias if media.released and media.released <= now]
 
+    # The rating comes from TMDB, so every media is needed to find the best rated ones.
+    # Otherwise, only complete the displayed medias to send fewer requests.
+    is_sorted_by_rating = sort_by == "rating"
+    if is_sorted_by_rating:
+        await complete_medias(medias, configuration.language)
+
     # Sort before slicing to keep the medias that come first for the user
     medias = sort_medias(medias, sort_by, options["sort_order"])[
         : options["max_medias"]
     ]
 
-    await complete_medias(medias, configuration.language)
+    if not is_sorted_by_rating:
+        await complete_medias(medias, configuration.language)
     return medias
 
 
